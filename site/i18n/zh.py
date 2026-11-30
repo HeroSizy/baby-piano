@@ -12,13 +12,20 @@ OUT = HERE.parent / "public" / "zh" / "index.html"
 PAIRS = [
     # head
     ('<html lang="en">', '<html lang="zh-Hans">'),
-    ('<title>Mash Piano: let them mash</title>', '<title>Mash Piano：随便按，都好听</title>'),
-    ('content="A free piano toy for babies. However they mash the keys, all that comes out is gentle piano music. For Mac, Windows, iPhone, iPad and Android. No ads, no accounts, no data collected."',
-     'content="给宝宝的免费钢琴玩具：不管怎么乱按，弹出来的都是轻柔好听的钢琴声。支持 Mac、Windows、iPhone、iPad 和 Android。没有广告、不用注册、不收集任何数据。"'),
+    ('<title>Mash Piano: a free baby piano toy that locks the keyboard</title>', '<title>Mash Piano：免费宝宝钢琴玩具，随便按都好听</title>'),
+    ('content="A free piano toy for babies. However they mash the keys, only gentle piano music comes out, and the computer stays locked. Mac, Windows, iPhone, iPad, Android."',
+     'content="给宝宝的免费钢琴玩具：不管怎么乱按，弹出来的都是轻柔的钢琴声，电脑也会被锁住。支持 Mac、Windows、iPhone、iPad 和 Android，没有广告，不收集数据。"'),
+    ('<link rel="canonical" href="https://mashpiano.herosizy.dev/">', '<link rel="canonical" href="https://mashpiano.herosizy.dev/zh">'),
+    ('<meta property="og:locale" content="en_US">', '<meta property="og:locale" content="zh_CN">'),
     ('<meta property="og:url" content="https://mashpiano.herosizy.dev/">', '<meta property="og:url" content="https://mashpiano.herosizy.dev/zh">'),
     ('<meta property="og:title" content="Mash Piano: let them mash">', '<meta property="og:title" content="Mash Piano：随便按，都好听">'),
     ('content="However they mash the keys, all that comes out is gentle piano music. Free for Mac, Windows, iPhone, iPad and Android."',
      'content="不管怎么乱按，弹出来的都是轻柔好听的钢琴声。Mac、Windows、iPhone、iPad 和 Android 都免费。"'),
+    ('content="Mash Piano: a cute piano keyboard toy for babies"', 'content="Mash Piano：给宝宝的可爱钢琴键盘玩具"'),
+    ('"url": "https://mashpiano.herosizy.dev/",', '"url": "https://mashpiano.herosizy.dev/zh",'),
+    ('"description": "A free piano toy for babies. However they mash the keys, only gentle piano music comes out, and the computer stays locked.",',
+     '"description": "给宝宝的免费钢琴玩具：不管怎么乱按，弹出来的都是轻柔的钢琴声，电脑也会被锁住。",'),
+    ('"inLanguage": "en",', '"inLanguage": "zh-Hans",'),
     # header
     ('<a class="lang" id="lang" href="/zh" data-lang="zh" lang="zh-Hans" aria-label="中文">中文</a>',
      '<a class="lang" id="lang" href="/" data-lang="en" lang="en" aria-label="English">EN</a>'),

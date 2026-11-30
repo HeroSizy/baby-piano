@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mashpiano.herosizy.dev/sitemap.xml
