@@ -110,7 +110,7 @@ func (a *app) playScreen(cx *core.Scope) core.Node {
 		},
 		StyleFunc: func() core.Style {
 			t := tonesOf(cx)
-			return core.Style{FlexGrow: 1, FlexShrink: 1, Overflow: core.Hidden, Cursor: cursor,
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Overflow: core.Hidden, Cursor: cursor,
 				Background: t.paperTop, Gradients: []core.Gradient{core.LinearGradient(180, t.paperTop, t.paperBottom)}}
 		},
 		Children: []core.Node{
@@ -199,7 +199,7 @@ func (a *app) corner(cx *core.Scope) core.Node {
 							CornerRadius: 20, Background: t.card, Shadows: []core.BoxShadow{{Offset: core.Point{Y: 8}, Blur: 24, Color: t.cardShadow}}}
 					}, Children: []core.Node{
 						badge(cx, iconWave, accentOrange, 32, 20, 10),
-						core.Text{Content: locales.CornerHint(cx), StyleFunc: inked(cx, core.Style{FontSize: 14, LineHeight: 19, FontWeight: ui.Semibold, FlexShrink: 1})},
+						core.Text{Content: locales.CornerHint(cx), StyleFunc: inked(cx, core.Style{FontSize: 14, LineHeight: 19, FontWeight: ui.Semibold, FlexShrink: core.Shrink(1)})},
 					}},
 				}},
 		},

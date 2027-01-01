@@ -91,7 +91,7 @@ func (a accent) of(cx *core.Scope) core.Color {
 // icon draws svg size points high in a's color.
 func icon(cx *core.Scope, svg *core.SVG, a accent, size core.Points) core.Node {
 	return core.Icon{SVG: svg, StyleFunc: func() core.Style {
-		return core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0, Color: a.of(cx)}
+		return core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink, Color: a.of(cx)}
 	}}
 }
 
@@ -103,7 +103,7 @@ func badge(cx *core.Scope, svg *core.SVG, a accent, box, size, radius core.Point
 		if cx.Dark() {
 			tint = 0.18
 		}
-		return core.Style{Width: core.Pt(box), Height: core.Pt(box), CornerRadius: radius, FlexShrink: 0,
+		return core.Style{Width: core.Pt(box), Height: core.Pt(box), CornerRadius: radius, FlexShrink: core.NoShrink,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Background: a.of(cx).Faded(tint)}
 	}, Children: []core.Node{icon(cx, svg, a, size)}}
 }

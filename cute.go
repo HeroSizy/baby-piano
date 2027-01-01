@@ -52,7 +52,7 @@ func cuteSwitch(cx *core.Scope, on func() bool) core.Node {
 	}
 	return core.View{
 		StyleFunc: func() core.Style {
-			st := core.Style{Width: core.Pt(switchW), Height: core.Pt(switchH), CornerRadius: switchH / 2, Padding: core.All(3), FlexShrink: 0,
+			st := core.Style{Width: core.Pt(switchW), Height: core.Pt(switchH), CornerRadius: switchH / 2, Padding: core.All(3), FlexShrink: core.NoShrink,
 				Background: tonesOf(cx).track}
 			if on() {
 				st.Background, st.Gradients = coral, warm
@@ -118,7 +118,7 @@ func tryButton(cx *core.Scope, label string, press func()) core.Node {
 				tint = 0.2
 			}
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(40), Padding: core.Symmetric(0, 16),
-				CornerRadius: 20, FlexShrink: 0, Background: accentCoral.of(cx).Faded(tint),
+				CornerRadius: 20, FlexShrink: core.NoShrink, Background: accentCoral.of(cx).Faded(tint),
 				Active: &core.Style{Transform: core.Transform{Scale: 0.94}, Opacity: core.Alpha(0.85)}}
 		},
 		Children: []core.Node{

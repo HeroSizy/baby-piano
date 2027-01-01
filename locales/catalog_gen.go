@@ -6,6 +6,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	desktoplocales "github.com/nsgo-dev/nsgo/desktop/locales"
 	"github.com/nsgo-dev/nsgo/i18n"
+	"maps"
+	"sync"
+	"sync/atomic"
 )
 
 // Source is the language the messages are written in.
@@ -719,24 +722,37 @@ func init() {
 type Messages struct {
 	lang, hc string
 	mark     bool
+	overlay  *i18n.Overlay
 }
 
 // In returns the messages in the catalog's language that suits locale
 // best, as zh-Hant suits zh-TW, else in the source language.
 func In(locale string) Messages { return Messages{lang: Catalog.Match(locale)} }
 
-// For returns the messages in the language the app shows under cx
-// (i18n.Language), their times as the user reads them; a binding that
-// says them follows both as they change.
-func For(cx *core.Scope) Messages {
-	msgs := In(i18n.Language(cx))
-	msgs.hc = cx.Env().LocaleSettings().HourCycle
+// In returns the messages in the catalog's language that suits locale
+// best, keeping msgs's surface overrides and hour cycle.
+func (msgs Messages) In(locale string) Messages {
+	msgs.lang = Catalog.MatchOverlay(msgs.overlay, locale)
 	return msgs
 }
 
+// For returns the messages in the language the app shows under cx
+// (i18n.Language), their times as the user reads them; a binding that
+// says them follows both as they change.
+//
+//go:noinline
+func For(cx *core.Scope) Messages {
+	overlay := Catalog.Overlay(cx)
+	return Messages{
+		lang:    Catalog.MatchFor(cx, i18n.Language(cx)),
+		hc:      cx.Env().LocaleSettings().HourCycle,
+		overlay: overlay,
+	}
+}
+
 // Parameters names the parameters of each message that has some, by
-// its method, for the TSX declarations of the messages
-// (tsx.RegisterMessages).
+// its method, for code that calls the messages by name, such as a
+// binding that declares them to another language.
 var Parameters = map[string][]string{
 	"SoundFailed":      {"error_"},
 	"SystemVolumeOver": {"percent", "cap_"},
@@ -754,7 +770,9 @@ type Translation struct {
 	SystemVolumeOk   func(percent int, cap_ int) string
 }
 
-var supplied = map[string]Translation{}
+var supplyMu sync.Mutex
+
+var supplied atomic.Pointer[map[string]Translation]
 
 // The indexes of the messages without arguments in the tables.
 const (
@@ -850,2230 +868,1155 @@ var keyOfText = [numTexts]string{
 	"desktopAppLink",
 }
 
-// textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Once started, the piano fills the screen and takes the whole keyboard. Whatever the baby presses plays a gentle piano note, and nothing quits, switches apps or opens system shortcuts. Every key has its own note, low at the bottom left and high at the top right."+
-	"To stop: hold the mouse in the screen's top-right corner for 3 seconds, or type quitpiano on the keyboard."+
-	"To stop: type quitpiano on the keyboard."+
-	"The piano needs the Accessibility permission to take the keyboard. Open the setting and switch Mash Piano on; this line turns green by itself."+
-	"The piano may take the whole keyboard."+
-	"Open Accessibility settings"+
-	"Loading the piano…"+
-	"Volume"+
-	"The keyboard's volume keys are locked while the baby plays, so set it here first."+
-	"Try it"+
-	"This output's volume cannot be read, as with HDMI and some speakers. Check it is not too loud."+
-	"Start playing (full screen, keyboard locked)"+
-	"Another app turned on secure keyboard entry, such as Terminal's Secure Keyboard Entry or a password field, and no app can lock the keyboard through it. Turn it off, or restart the computer, then start again."+
-	"The keyboard could not be locked. Check that Mash Piano is switched on in System Settings › Privacy & Security › Accessibility; after an update, remove its old entry (−) and add it again."+
-	"The keyboard could not be locked. Close Mash Piano and open it again; if it still fails, restart the computer."+
-	"Ctrl+Alt+Del cannot be blocked by any app; Win+L is blocked while the baby plays."+
-	"Parents: hold the top-right corner for 3 seconds to stop"+
-	"Every tap, or every key on an attached keyboard, plays a gentle piano note, all in a scale that always sounds well together."+
-	"To keep the baby in the piano, turn on Guided Access: Settings › Accessibility › Guided Access, then triple-click the side button while the piano plays."+
-	"To keep the baby in the piano, pin it: Settings › Security › App pinning, then pin Mash Piano from the recent apps."+
-	"Start playing"+
-	"Notes"+
-	"Five notes"+
-	"Do re mi sol la. Always sounds lovely."+
-	"Seven notes"+
-	"The white keys, do re mi fa sol la ti."+
-	"All twelve"+
-	"White and black keys, every note."+
-	"Fireworks"+
-	"A colorful burst for each note. Not needed if the baby cannot see the screen."+
-	"Note names on the keys"+
-	"Shows C D E F G A B on each key, for learning the notes together."+
-	"Lock the mouse and trackpad too"+
-	"Recommended on laptops. Then stop by typing quitpiano."+
-	"Keyboard connected"+
-	"The baby plays the keyboard, every key a note, as on a computer."+
-	"No keyboard"+
-	"The baby taps the big colored keys on the screen. Attach a keyboard to play it instead."+
-	"Mash Piano is also free for Mac and Windows, where the baby plays a real computer keyboard and the whole keyboard is locked."+
-	"Download for Mac and Windows",
-	[]uint16{
-		10,
-		10,
-		261,
-		106,
-		40,
-		142,
-		38,
-		27,
-		20,
-		6,
-		81,
-		6,
-		94,
-		44,
-		207,
-		193,
-		110,
-		81,
-		56,
-		124,
-		156,
-		119,
-		13,
-		5,
-		10,
-		38,
-		11,
-		38,
-		10,
-		33,
-		9,
-		77,
-		22,
-		65,
-		31,
-		54,
-		18,
-		64,
-		11,
-		87,
-		124,
-		28,
-	})
+// textsEn are the messages without arguments in en, one a line.
+var textsEn = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Once started, the piano fills the screen and takes the whole keyboard. Whatever the baby presses plays a gentle piano note, and nothing quits, switches apps or opens system shortcuts. Every key has its own note, low at the bottom left and high at the top right.
+To stop: hold the mouse in the screen's top-right corner for 3 seconds, or type quitpiano on the keyboard.
+To stop: type quitpiano on the keyboard.
+The piano needs the Accessibility permission to take the keyboard. Open the setting and switch Mash Piano on; this line turns green by itself.
+The piano may take the whole keyboard.
+Open Accessibility settings
+Loading the piano…
+Volume
+The keyboard's volume keys are locked while the baby plays, so set it here first.
+Try it
+This output's volume cannot be read, as with HDMI and some speakers. Check it is not too loud.
+Start playing (full screen, keyboard locked)
+Another app turned on secure keyboard entry, such as Terminal's Secure Keyboard Entry or a password field, and no app can lock the keyboard through it. Turn it off, or restart the computer, then start again.
+The keyboard could not be locked. Check that Mash Piano is switched on in System Settings › Privacy & Security › Accessibility; after an update, remove its old entry (−) and add it again.
+The keyboard could not be locked. Close Mash Piano and open it again; if it still fails, restart the computer.
+Ctrl+Alt+Del cannot be blocked by any app; Win+L is blocked while the baby plays.
+Parents: hold the top-right corner for 3 seconds to stop
+Every tap, or every key on an attached keyboard, plays a gentle piano note, all in a scale that always sounds well together.
+To keep the baby in the piano, turn on Guided Access: Settings › Accessibility › Guided Access, then triple-click the side button while the piano plays.
+To keep the baby in the piano, pin it: Settings › Security › App pinning, then pin Mash Piano from the recent apps.
+Start playing
+Notes
+Five notes
+Do re mi sol la. Always sounds lovely.
+Seven notes
+The white keys, do re mi fa sol la ti.
+All twelve
+White and black keys, every note.
+Fireworks
+A colorful burst for each note. Not needed if the baby cannot see the screen.
+Note names on the keys
+Shows C D E F G A B on each key, for learning the notes together.
+Lock the mouse and trackpad too
+Recommended on laptops. Then stop by typing quitpiano.
+Keyboard connected
+The baby plays the keyboard, every key a note, as on a computer.
+No keyboard
+The baby taps the big colored keys on the screen. Attach a keyboard to play it instead.
+Mash Piano is also free for Mac and Windows, where the baby plays a real computer keyboard and the whole keyboard is locked.
+Download for Mac and Windows
+`)
 
-// textsAr are the messages without arguments in ar.
-var textsAr = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"بعد البدء، يملأ البيانو الشاشة ويتولى لوحة المفاتيح بالكامل. أي مفتاح يضغطه الطفل يعزف نغمة بيانو هادئة، ولا شيء يُغلق التطبيق أو يبدّل التطبيقات أو يفتح اختصارات النظام. لكل مفتاح نغمته الخاصة: المنخفضة أسفل اليسار والعالية أعلى اليمين."+
-	"للإيقاف: اضغط بالماوس مع الاستمرار في الزاوية العلوية اليمنى من الشاشة لمدة 3 ثوانٍ، أو اكتب quitpiano على لوحة المفاتيح."+
-	"للإيقاف: اكتب quitpiano على لوحة المفاتيح."+
-	"يحتاج البيانو إلى إذن تسهيلات الاستخدام ليتولى لوحة المفاتيح. افتح الإعداد وفعّل Mash Piano، وسيتحول هذا السطر إلى الأخضر تلقائيًا."+
-	"يمكن للبيانو أن يتولى لوحة المفاتيح بالكامل."+
-	"فتح إعدادات تسهيلات الاستخدام"+
-	"جارٍ تحميل البيانو…"+
-	"مستوى الصوت"+
-	"تُقفل مفاتيح الصوت في لوحة المفاتيح أثناء لعب الطفل، لذا اضبطه هنا أولًا."+
-	"جرّب"+
-	"لا يمكن قراءة مستوى صوت هذا المخرج، كما في HDMI وبعض السماعات. تأكّد أنه ليس مرتفعًا جدًا."+
-	"ابدأ العزف (ملء الشاشة، لوحة المفاتيح مقفلة)"+
-	"شغّل تطبيق آخر إدخال لوحة المفاتيح الآمن، مثل الذي في تطبيق Terminal أو حقل كلمة سر، وعندها لا يستطيع أي تطبيق قفل لوحة المفاتيح. أوقفه أو أعد تشغيل الكمبيوتر، ثم ابدأ من جديد."+
-	"تعذّر قفل لوحة المفاتيح. تحقّق من تفعيل Mash Piano في إعدادات النظام › الخصوصية والأمن › تسهيلات الاستخدام؛ وبعد التحديث، احذف الإدخال القديم (−) ثم أضفه مجددًا."+
-	"تعذّر قفل لوحة المفاتيح. أغلق Mash Piano وافتحه من جديد؛ وإن استمرت المشكلة، أعد تشغيل الكمبيوتر."+
-	"لا يمكن لأي تطبيق منع Ctrl+Alt+Del؛ ويُمنع Win+L أثناء لعب الطفل."+
-	"للأهل: اضغطوا مع الاستمرار على الزاوية العلوية اليمنى 3 ثوانٍ للإيقاف"+
-	"كل لمسة، أو كل مفتاح في لوحة مفاتيح موصولة، يعزف نغمة بيانو هادئة، وكلها من سلّم يبدو جميلًا دائمًا."+
-	"لإبقاء الطفل داخل البيانو، شغّل الوصول الموجّه: الإعدادات › تسهيلات الاستخدام › الوصول الموجّه، ثم اضغط الزر الجانبي ثلاث مرات أثناء عزف البيانو."+
-	"لإبقاء الطفل داخل البيانو، ثبّته: الإعدادات › الأمان › تثبيت التطبيق، ثم ثبّت Mash Piano من التطبيقات الحديثة."+
-	"ابدأ العزف"+
-	"النغمات"+
-	"خمس نغمات"+
-	"دو ري مي صول لا. جميلة دائمًا."+
-	"سبع نغمات"+
-	"المفاتيح البيضاء: دو ري مي فا صول لا سي."+
-	"الاثنتا عشرة كلها"+
-	"المفاتيح البيضاء والسوداء، كل النغمات."+
-	"ألعاب نارية"+
-	"انفجار ملوّن مع كل نغمة. لا حاجة إليه إن كان الطفل لا يرى الشاشة."+
-	"أسماء النوتات على المفاتيح"+
-	"تظهر C D E F G A B على كل مفتاح، لتتعلّما النوتات معًا."+
-	"اقفل الماوس ولوحة التعقب أيضًا"+
-	"يُنصح به على أجهزة اللابتوب. وللإيقاف حينها اكتب quitpiano."+
-	"لوحة المفاتيح متصلة"+
-	"يعزف الطفل على لوحة المفاتيح، لكل مفتاح نغمة، كما على الكمبيوتر."+
-	"لا توجد لوحة مفاتيح"+
-	"يلمس الطفل المفاتيح الملوّنة الكبيرة على الشاشة. صِل لوحة مفاتيح ليعزف عليها بدلًا من ذلك."+
-	"Mash Piano مجاني أيضًا على Mac وWindows، حيث يعزف الطفل على لوحة مفاتيح كمبيوتر حقيقية وتُقفل لوحة المفاتيح بالكامل."+
-	"التنزيل لـ Mac وWindows",
-	[]uint16{
-		10,
-		10,
-		433,
-		211,
-		68,
-		232,
-		81,
-		55,
-		37,
-		21,
-		133,
-		8,
-		158,
-		80,
-		310,
-		286,
-		168,
-		102,
-		126,
-		181,
-		268,
-		194,
-		19,
-		14,
-		17,
-		52,
-		17,
-		70,
-		32,
-		71,
-		21,
-		115,
-		49,
-		89,
-		56,
-		99,
-		36,
-		117,
-		35,
-		164,
-		194,
-		33,
-	})
+// textsAr are the messages without arguments in ar, one a line.
+var textsAr = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+بعد البدء، يملأ البيانو الشاشة ويتولى لوحة المفاتيح بالكامل. أي مفتاح يضغطه الطفل يعزف نغمة بيانو هادئة، ولا شيء يُغلق التطبيق أو يبدّل التطبيقات أو يفتح اختصارات النظام. لكل مفتاح نغمته الخاصة: المنخفضة أسفل اليسار والعالية أعلى اليمين.
+للإيقاف: اضغط بالماوس مع الاستمرار في الزاوية العلوية اليمنى من الشاشة لمدة 3 ثوانٍ، أو اكتب quitpiano على لوحة المفاتيح.
+للإيقاف: اكتب quitpiano على لوحة المفاتيح.
+يحتاج البيانو إلى إذن تسهيلات الاستخدام ليتولى لوحة المفاتيح. افتح الإعداد وفعّل Mash Piano، وسيتحول هذا السطر إلى الأخضر تلقائيًا.
+يمكن للبيانو أن يتولى لوحة المفاتيح بالكامل.
+فتح إعدادات تسهيلات الاستخدام
+جارٍ تحميل البيانو…
+مستوى الصوت
+تُقفل مفاتيح الصوت في لوحة المفاتيح أثناء لعب الطفل، لذا اضبطه هنا أولًا.
+جرّب
+لا يمكن قراءة مستوى صوت هذا المخرج، كما في HDMI وبعض السماعات. تأكّد أنه ليس مرتفعًا جدًا.
+ابدأ العزف (ملء الشاشة، لوحة المفاتيح مقفلة)
+شغّل تطبيق آخر إدخال لوحة المفاتيح الآمن، مثل الذي في تطبيق Terminal أو حقل كلمة سر، وعندها لا يستطيع أي تطبيق قفل لوحة المفاتيح. أوقفه أو أعد تشغيل الكمبيوتر، ثم ابدأ من جديد.
+تعذّر قفل لوحة المفاتيح. تحقّق من تفعيل Mash Piano في إعدادات النظام › الخصوصية والأمن › تسهيلات الاستخدام؛ وبعد التحديث، احذف الإدخال القديم (−) ثم أضفه مجددًا.
+تعذّر قفل لوحة المفاتيح. أغلق Mash Piano وافتحه من جديد؛ وإن استمرت المشكلة، أعد تشغيل الكمبيوتر.
+لا يمكن لأي تطبيق منع Ctrl+Alt+Del؛ ويُمنع Win+L أثناء لعب الطفل.
+للأهل: اضغطوا مع الاستمرار على الزاوية العلوية اليمنى 3 ثوانٍ للإيقاف
+كل لمسة، أو كل مفتاح في لوحة مفاتيح موصولة، يعزف نغمة بيانو هادئة، وكلها من سلّم يبدو جميلًا دائمًا.
+لإبقاء الطفل داخل البيانو، شغّل الوصول الموجّه: الإعدادات › تسهيلات الاستخدام › الوصول الموجّه، ثم اضغط الزر الجانبي ثلاث مرات أثناء عزف البيانو.
+لإبقاء الطفل داخل البيانو، ثبّته: الإعدادات › الأمان › تثبيت التطبيق، ثم ثبّت Mash Piano من التطبيقات الحديثة.
+ابدأ العزف
+النغمات
+خمس نغمات
+دو ري مي صول لا. جميلة دائمًا.
+سبع نغمات
+المفاتيح البيضاء: دو ري مي فا صول لا سي.
+الاثنتا عشرة كلها
+المفاتيح البيضاء والسوداء، كل النغمات.
+ألعاب نارية
+انفجار ملوّن مع كل نغمة. لا حاجة إليه إن كان الطفل لا يرى الشاشة.
+أسماء النوتات على المفاتيح
+تظهر C D E F G A B على كل مفتاح، لتتعلّما النوتات معًا.
+اقفل الماوس ولوحة التعقب أيضًا
+يُنصح به على أجهزة اللابتوب. وللإيقاف حينها اكتب quitpiano.
+لوحة المفاتيح متصلة
+يعزف الطفل على لوحة المفاتيح، لكل مفتاح نغمة، كما على الكمبيوتر.
+لا توجد لوحة مفاتيح
+يلمس الطفل المفاتيح الملوّنة الكبيرة على الشاشة. صِل لوحة مفاتيح ليعزف عليها بدلًا من ذلك.
+Mash Piano مجاني أيضًا على Mac وWindows، حيث يعزف الطفل على لوحة مفاتيح كمبيوتر حقيقية وتُقفل لوحة المفاتيح بالكامل.
+التنزيل لـ Mac وWindows
+`)
 
-// textsDa are the messages without arguments in da.
-var textsDa = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Når klaveret starter, fylder det skærmen og overtager hele tastaturet. Uanset hvad babyen trykker på, spiller det en blød klavertone, og intet lukker appen, skifter program eller åbner systemgenveje. Hver tast har sin egen tone, dyb nederst til venstre og lys øverst til højre."+
-	"Stop: hold musen i skærmens øverste højre hjørne i 3 sekunder, eller skriv quitpiano på tastaturet."+
-	"Stop: skriv quitpiano på tastaturet."+
-	"Klaveret skal have tilladelsen Tilgængelighed for at overtage tastaturet. Åbn indstillingen, og slå Mash Piano til; linjen bliver selv grøn."+
-	"Klaveret må overtage hele tastaturet."+
-	"Åbn indstillinger for Tilgængelighed"+
-	"Indlæser klaveret …"+
-	"Lydstyrke"+
-	"Tastaturets lydstyrketaster er låst, mens babyen spiller, så indstil den her først."+
-	"Prøv"+
-	"Lydstyrken for denne udgang kan ikke aflæses, som med HDMI og nogle højttalere. Tjek, at den ikke er for høj."+
-	"Begynd at spille (fuld skærm, tastatur låst)"+
-	"En anden app har slået sikker indtastning til, f.eks. Terminals eller et adgangskodefelt, og så kan ingen app låse tastaturet. Slå den fra, eller genstart computeren, og begynd så igen."+
-	"Tastaturet kunne ikke låses. Tjek, at Mash Piano er slået til under Systemindstillinger › Anonymitet & sikkerhed › Tilgængelighed; efter en opdatering skal du fjerne den gamle post (−) og tilføje den igen."+
-	"Tastaturet kunne ikke låses. Luk Mash Piano, og åbn det igen; hvis det stadig ikke virker, så genstart computeren."+
-	"Ctrl+Alt+Del kan ingen app blokere; Win+L er blokeret, mens babyen spiller."+
-	"Forældre: hold øverste højre hjørne i 3 sekunder for at stoppe"+
-	"Hvert tryk, eller hver tast på et tilsluttet tastatur, spiller en blød klavertone, alle i en skala, der altid lyder pænt sammen."+
-	"For at holde babyen i klaveret skal du slå Guidet adgang til: Indstillinger › Tilgængelighed › Guidet adgang, og derefter trykke tre gange på sideknappen, mens klaveret spiller."+
-	"For at holde babyen i klaveret skal du fastgøre det: Indstillinger › Sikkerhed › Fastgørelse af apps, og derefter fastgøre Mash Piano fra de seneste apps."+
-	"Begynd at spille"+
-	"Toner"+
-	"Fem toner"+
-	"Do re mi sol la. Lyder altid dejligt."+
-	"Syv toner"+
-	"De hvide tangenter, do re mi fa sol la si."+
-	"Alle tolv"+
-	"Hvide og sorte tangenter, hver eneste tone."+
-	"Fyrværkeri"+
-	"Et farverigt brag for hver tone. Ikke nødvendigt, hvis babyen ikke kan se skærmen."+
-	"Nodenavne på tangenterne"+
-	"Viser C D E F G A B på hver tangent, så I kan lære tonerne sammen."+
-	"Lås også mus og pegefelt"+
-	"Anbefales på bærbare. Stop så ved at skrive quitpiano."+
-	"Tastatur tilsluttet"+
-	"Babyen spiller på tastaturet, en tone pr. tast, som på en computer."+
-	"Intet tastatur"+
-	"Babyen trykker på de store farvede tangenter på skærmen. Tilslut et tastatur for at spille på det."+
-	"Mash Piano er også gratis til Mac og Windows, hvor babyen spiller på et rigtigt computertastatur, og hele tastaturet er låst."+
-	"Hent til Mac og Windows",
-	[]uint16{
-		10,
-		10,
-		284,
-		104,
-		37,
-		144,
-		38,
-		38,
-		22,
-		9,
-		86,
-		5,
-		112,
-		46,
-		190,
-		215,
-		117,
-		75,
-		66,
-		131,
-		184,
-		161,
-		16,
-		5,
-		9,
-		37,
-		9,
-		42,
-		9,
-		43,
-		11,
-		84,
-		25,
-		69,
-		26,
-		57,
-		19,
-		69,
-		14,
-		102,
-		128,
-		23,
-	})
+// textsDa are the messages without arguments in da, one a line.
+var textsDa = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Når klaveret starter, fylder det skærmen og overtager hele tastaturet. Uanset hvad babyen trykker på, spiller det en blød klavertone, og intet lukker appen, skifter program eller åbner systemgenveje. Hver tast har sin egen tone, dyb nederst til venstre og lys øverst til højre.
+Stop: hold musen i skærmens øverste højre hjørne i 3 sekunder, eller skriv quitpiano på tastaturet.
+Stop: skriv quitpiano på tastaturet.
+Klaveret skal have tilladelsen Tilgængelighed for at overtage tastaturet. Åbn indstillingen, og slå Mash Piano til; linjen bliver selv grøn.
+Klaveret må overtage hele tastaturet.
+Åbn indstillinger for Tilgængelighed
+Indlæser klaveret …
+Lydstyrke
+Tastaturets lydstyrketaster er låst, mens babyen spiller, så indstil den her først.
+Prøv
+Lydstyrken for denne udgang kan ikke aflæses, som med HDMI og nogle højttalere. Tjek, at den ikke er for høj.
+Begynd at spille (fuld skærm, tastatur låst)
+En anden app har slået sikker indtastning til, f.eks. Terminals eller et adgangskodefelt, og så kan ingen app låse tastaturet. Slå den fra, eller genstart computeren, og begynd så igen.
+Tastaturet kunne ikke låses. Tjek, at Mash Piano er slået til under Systemindstillinger › Anonymitet & sikkerhed › Tilgængelighed; efter en opdatering skal du fjerne den gamle post (−) og tilføje den igen.
+Tastaturet kunne ikke låses. Luk Mash Piano, og åbn det igen; hvis det stadig ikke virker, så genstart computeren.
+Ctrl+Alt+Del kan ingen app blokere; Win+L er blokeret, mens babyen spiller.
+Forældre: hold øverste højre hjørne i 3 sekunder for at stoppe
+Hvert tryk, eller hver tast på et tilsluttet tastatur, spiller en blød klavertone, alle i en skala, der altid lyder pænt sammen.
+For at holde babyen i klaveret skal du slå Guidet adgang til: Indstillinger › Tilgængelighed › Guidet adgang, og derefter trykke tre gange på sideknappen, mens klaveret spiller.
+For at holde babyen i klaveret skal du fastgøre det: Indstillinger › Sikkerhed › Fastgørelse af apps, og derefter fastgøre Mash Piano fra de seneste apps.
+Begynd at spille
+Toner
+Fem toner
+Do re mi sol la. Lyder altid dejligt.
+Syv toner
+De hvide tangenter, do re mi fa sol la si.
+Alle tolv
+Hvide og sorte tangenter, hver eneste tone.
+Fyrværkeri
+Et farverigt brag for hver tone. Ikke nødvendigt, hvis babyen ikke kan se skærmen.
+Nodenavne på tangenterne
+Viser C D E F G A B på hver tangent, så I kan lære tonerne sammen.
+Lås også mus og pegefelt
+Anbefales på bærbare. Stop så ved at skrive quitpiano.
+Tastatur tilsluttet
+Babyen spiller på tastaturet, en tone pr. tast, som på en computer.
+Intet tastatur
+Babyen trykker på de store farvede tangenter på skærmen. Tilslut et tastatur for at spille på det.
+Mash Piano er også gratis til Mac og Windows, hvor babyen spiller på et rigtigt computertastatur, og hele tastaturet er låst.
+Hent til Mac og Windows
+`)
 
-// textsDe are the messages without arguments in de.
-var textsDe = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Nach dem Start füllt das Klavier den Bildschirm und übernimmt die ganze Tastatur. Was das Baby auch drückt, es erklingt ein sanfter Klavierton, und nichts beendet die App, wechselt Programme oder öffnet Systemkurzbefehle. Jede Taste hat ihren eigenen Ton, tief unten links und hoch oben rechts."+
-	"Zum Beenden: die Maus 3 Sekunden in der oberen rechten Bildschirmecke gedrückt halten oder auf der Tastatur quitpiano tippen."+
-	"Zum Beenden: auf der Tastatur quitpiano tippen."+
-	"Das Klavier braucht die Berechtigung für Bedienungshilfen, um die Tastatur zu übernehmen. Öffne die Einstellung und schalte Mash Piano ein; diese Zeile wird dann von selbst grün."+
-	"Das Klavier darf die ganze Tastatur übernehmen."+
-	"Einstellungen für Bedienungshilfen öffnen"+
-	"Klavier wird geladen …"+
-	"Lautstärke"+
-	"Die Lautstärketasten der Tastatur sind gesperrt, während das Baby spielt – stelle sie also zuerst hier ein."+
-	"Ausprobieren"+
-	"Die Lautstärke dieser Ausgabe lässt sich nicht lesen, etwa bei HDMI und manchen Lautsprechern. Prüfe, dass sie nicht zu laut ist."+
-	"Spielen starten (Vollbild, Tastatur gesperrt)"+
-	"Eine andere App hat die sichere Tastatureingabe eingeschaltet, etwa die des Terminals oder ein Passwortfeld, und dann kann keine App die Tastatur sperren. Schalte sie aus oder starte den Computer neu und starte dann erneut."+
-	"Die Tastatur konnte nicht gesperrt werden. Prüfe, ob Mash Piano unter Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen eingeschaltet ist; entferne nach einem Update den alten Eintrag (−) und füge ihn neu hinzu."+
-	"Die Tastatur konnte nicht gesperrt werden. Schließe Mash Piano und öffne es erneut; klappt es dann noch nicht, starte den Computer neu."+
-	"Strg+Alt+Entf kann keine App blockieren; Win+L ist gesperrt, während das Baby spielt."+
-	"Eltern: obere rechte Ecke 3 Sekunden halten zum Beenden"+
-	"Jedes Tippen oder jede Taste einer angeschlossenen Tastatur spielt einen sanften Klavierton, alle in einer Tonleiter, die immer schön zusammenklingt."+
-	"Damit das Baby im Klavier bleibt, schalte den geführten Zugriff ein: Einstellungen › Bedienungshilfen › Geführter Zugriff, und drücke dann beim Spielen dreimal die Seitentaste."+
-	"Damit das Baby im Klavier bleibt, fixiere es: Einstellungen › Sicherheit › Bildschirmfixierung, und fixiere dann Mash Piano in den letzten Apps."+
-	"Spielen starten"+
-	"Töne"+
-	"Fünf Töne"+
-	"C D E G A. Klingt immer schön."+
-	"Sieben Töne"+
-	"Die weißen Tasten, C D E F G A H."+
-	"Alle zwölf"+
-	"Weiße und schwarze Tasten, jeder Ton."+
-	"Feuerwerk"+
-	"Ein bunter Funkenregen zu jedem Ton. Nicht nötig, wenn das Baby den Bildschirm nicht sieht."+
-	"Notennamen auf den Tasten"+
-	"Zeigt C D E F G A B auf jeder Taste, um die Noten gemeinsam zu lernen."+
-	"Auch Maus und Trackpad sperren"+
-	"Empfohlen für Laptops. Beenden dann durch Tippen von quitpiano."+
-	"Tastatur verbunden"+
-	"Das Baby spielt auf der Tastatur, jede Taste ein Ton, wie am Computer."+
-	"Keine Tastatur"+
-	"Das Baby tippt auf die großen bunten Tasten am Bildschirm. Schließe eine Tastatur an, um darauf zu spielen."+
-	"Mash Piano gibt es auch kostenlos für Mac und Windows: Dort spielt das Baby auf einer echten Computertastatur, und die ganze Tastatur ist gesperrt."+
-	"Für Mac und Windows laden",
-	[]uint16{
-		10,
-		10,
-		298,
-		126,
-		47,
-		182,
-		48,
-		43,
-		24,
-		11,
-		111,
-		12,
-		132,
-		45,
-		223,
-		235,
-		137,
-		86,
-		55,
-		150,
-		183,
-		148,
-		15,
-		5,
-		11,
-		31,
-		12,
-		34,
-		11,
-		38,
-		9,
-		92,
-		25,
-		70,
-		30,
-		64,
-		18,
-		70,
-		14,
-		109,
-		148,
-		26,
-	})
+// textsDe are the messages without arguments in de, one a line.
+var textsDe = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Nach dem Start füllt das Klavier den Bildschirm und übernimmt die ganze Tastatur. Was das Baby auch drückt, es erklingt ein sanfter Klavierton, und nichts beendet die App, wechselt Programme oder öffnet Systemkurzbefehle. Jede Taste hat ihren eigenen Ton, tief unten links und hoch oben rechts.
+Zum Beenden: die Maus 3 Sekunden in der oberen rechten Bildschirmecke gedrückt halten oder auf der Tastatur quitpiano tippen.
+Zum Beenden: auf der Tastatur quitpiano tippen.
+Das Klavier braucht die Berechtigung für Bedienungshilfen, um die Tastatur zu übernehmen. Öffne die Einstellung und schalte Mash Piano ein; diese Zeile wird dann von selbst grün.
+Das Klavier darf die ganze Tastatur übernehmen.
+Einstellungen für Bedienungshilfen öffnen
+Klavier wird geladen …
+Lautstärke
+Die Lautstärketasten der Tastatur sind gesperrt, während das Baby spielt – stelle sie also zuerst hier ein.
+Ausprobieren
+Die Lautstärke dieser Ausgabe lässt sich nicht lesen, etwa bei HDMI und manchen Lautsprechern. Prüfe, dass sie nicht zu laut ist.
+Spielen starten (Vollbild, Tastatur gesperrt)
+Eine andere App hat die sichere Tastatureingabe eingeschaltet, etwa die des Terminals oder ein Passwortfeld, und dann kann keine App die Tastatur sperren. Schalte sie aus oder starte den Computer neu und starte dann erneut.
+Die Tastatur konnte nicht gesperrt werden. Prüfe, ob Mash Piano unter Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen eingeschaltet ist; entferne nach einem Update den alten Eintrag (−) und füge ihn neu hinzu.
+Die Tastatur konnte nicht gesperrt werden. Schließe Mash Piano und öffne es erneut; klappt es dann noch nicht, starte den Computer neu.
+Strg+Alt+Entf kann keine App blockieren; Win+L ist gesperrt, während das Baby spielt.
+Eltern: obere rechte Ecke 3 Sekunden halten zum Beenden
+Jedes Tippen oder jede Taste einer angeschlossenen Tastatur spielt einen sanften Klavierton, alle in einer Tonleiter, die immer schön zusammenklingt.
+Damit das Baby im Klavier bleibt, schalte den geführten Zugriff ein: Einstellungen › Bedienungshilfen › Geführter Zugriff, und drücke dann beim Spielen dreimal die Seitentaste.
+Damit das Baby im Klavier bleibt, fixiere es: Einstellungen › Sicherheit › Bildschirmfixierung, und fixiere dann Mash Piano in den letzten Apps.
+Spielen starten
+Töne
+Fünf Töne
+C D E G A. Klingt immer schön.
+Sieben Töne
+Die weißen Tasten, C D E F G A H.
+Alle zwölf
+Weiße und schwarze Tasten, jeder Ton.
+Feuerwerk
+Ein bunter Funkenregen zu jedem Ton. Nicht nötig, wenn das Baby den Bildschirm nicht sieht.
+Notennamen auf den Tasten
+Zeigt C D E F G A B auf jeder Taste, um die Noten gemeinsam zu lernen.
+Auch Maus und Trackpad sperren
+Empfohlen für Laptops. Beenden dann durch Tippen von quitpiano.
+Tastatur verbunden
+Das Baby spielt auf der Tastatur, jede Taste ein Ton, wie am Computer.
+Keine Tastatur
+Das Baby tippt auf die großen bunten Tasten am Bildschirm. Schließe eine Tastatur an, um darauf zu spielen.
+Mash Piano gibt es auch kostenlos für Mac und Windows: Dort spielt das Baby auf einer echten Computertastatur, und die ganze Tastatur ist gesperrt.
+Für Mac und Windows laden
+`)
 
-// textsEs are the messages without arguments in es.
-var textsEs = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Al empezar, el piano ocupa toda la pantalla y se queda con todo el teclado. Cualquier tecla que pulse el bebé toca una nota suave de piano, y nada cierra la app, cambia de aplicación ni abre atajos del sistema. Cada tecla tiene su nota: grave abajo a la izquierda y aguda arriba a la derecha."+
-	"Para salir: mantén el ratón en la esquina superior derecha de la pantalla durante 3 segundos o escribe quitpiano en el teclado."+
-	"Para salir: escribe quitpiano en el teclado."+
-	"El piano necesita el permiso de Accesibilidad para quedarse con el teclado. Abre el ajuste y activa Mash Piano; esta línea se pondrá verde sola."+
-	"El piano puede quedarse con todo el teclado."+
-	"Abrir ajustes de Accesibilidad"+
-	"Cargando el piano…"+
-	"Volumen"+
-	"Las teclas de volumen se bloquean mientras el bebé toca, así que ajústalo aquí primero."+
-	"Probar"+
-	"No se puede leer el volumen de esta salida, como ocurre con HDMI y algunos altavoces. Comprueba que no esté demasiado alto."+
-	"Empezar a tocar (pantalla completa, teclado bloqueado)"+
-	"Otra app activó la entrada de teclado segura, como la de Terminal o un campo de contraseña, y así ninguna app puede bloquear el teclado. Desactívala o reinicia el ordenador y vuelve a empezar."+
-	"No se pudo bloquear el teclado. Comprueba que Mash Piano esté activado en Ajustes del Sistema › Privacidad y seguridad › Accesibilidad; tras una actualización, elimina la entrada antigua (−) y vuelve a añadirla."+
-	"No se pudo bloquear el teclado. Cierra Mash Piano y vuelve a abrirlo; si sigue fallando, reinicia el ordenador."+
-	"Ninguna app puede bloquear Ctrl+Alt+Supr; Win+L se bloquea mientras el bebé toca."+
-	"Padres: mantened pulsada la esquina superior derecha 3 segundos para salir"+
-	"Cada toque, o cada tecla de un teclado conectado, suena como una nota suave de piano, todas en una escala que siempre suena bien."+
-	"Para que el bebé no salga del piano, activa Acceso Guiado: Ajustes › Accesibilidad › Acceso Guiado y, con el piano sonando, pulsa tres veces el botón lateral."+
-	"Para que el bebé no salga del piano, fíjalo: Ajustes › Seguridad › Fijar aplicaciones y fija Mash Piano desde las aplicaciones recientes."+
-	"Empezar a tocar"+
-	"Notas"+
-	"Cinco notas"+
-	"Do re mi sol la. Siempre suena bonito."+
-	"Siete notas"+
-	"Las teclas blancas: do re mi fa sol la si."+
-	"Las doce"+
-	"Teclas blancas y negras, todas las notas."+
-	"Fuegos artificiales"+
-	"Un estallido de color con cada nota. No hace falta si el bebé no ve la pantalla."+
-	"Nombres de notas en las teclas"+
-	"Muestra C D E F G A B en cada tecla, para aprender las notas juntos."+
-	"Bloquear también el ratón y el trackpad"+
-	"Recomendado en portátiles. Para salir, escribe quitpiano."+
-	"Teclado conectado"+
-	"El bebé toca el teclado, cada tecla una nota, como en un ordenador."+
-	"Sin teclado"+
-	"El bebé toca las teclas grandes de colores en la pantalla. Conecta un teclado para tocar con él."+
-	"Mash Piano también es gratis para Mac y Windows, donde el bebé toca un teclado de ordenador de verdad y todo el teclado queda bloqueado."+
-	"Descargar para Mac y Windows",
-	[]uint16{
-		10,
-		10,
-		294,
-		129,
-		44,
-		146,
-		44,
-		30,
-		20,
-		7,
-		91,
-		6,
-		124,
-		54,
-		196,
-		220,
-		111,
-		82,
-		74,
-		129,
-		164,
-		143,
-		15,
-		5,
-		11,
-		38,
-		11,
-		42,
-		8,
-		41,
-		19,
-		81,
-		30,
-		68,
-		41,
-		58,
-		17,
-		68,
-		11,
-		98,
-		138,
-		28,
-	})
+// textsEs are the messages without arguments in es, one a line.
+var textsEs = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Al empezar, el piano ocupa toda la pantalla y se queda con todo el teclado. Cualquier tecla que pulse el bebé toca una nota suave de piano, y nada cierra la app, cambia de aplicación ni abre atajos del sistema. Cada tecla tiene su nota: grave abajo a la izquierda y aguda arriba a la derecha.
+Para salir: mantén el ratón en la esquina superior derecha de la pantalla durante 3 segundos o escribe quitpiano en el teclado.
+Para salir: escribe quitpiano en el teclado.
+El piano necesita el permiso de Accesibilidad para quedarse con el teclado. Abre el ajuste y activa Mash Piano; esta línea se pondrá verde sola.
+El piano puede quedarse con todo el teclado.
+Abrir ajustes de Accesibilidad
+Cargando el piano…
+Volumen
+Las teclas de volumen se bloquean mientras el bebé toca, así que ajústalo aquí primero.
+Probar
+No se puede leer el volumen de esta salida, como ocurre con HDMI y algunos altavoces. Comprueba que no esté demasiado alto.
+Empezar a tocar (pantalla completa, teclado bloqueado)
+Otra app activó la entrada de teclado segura, como la de Terminal o un campo de contraseña, y así ninguna app puede bloquear el teclado. Desactívala o reinicia el ordenador y vuelve a empezar.
+No se pudo bloquear el teclado. Comprueba que Mash Piano esté activado en Ajustes del Sistema › Privacidad y seguridad › Accesibilidad; tras una actualización, elimina la entrada antigua (−) y vuelve a añadirla.
+No se pudo bloquear el teclado. Cierra Mash Piano y vuelve a abrirlo; si sigue fallando, reinicia el ordenador.
+Ninguna app puede bloquear Ctrl+Alt+Supr; Win+L se bloquea mientras el bebé toca.
+Padres: mantened pulsada la esquina superior derecha 3 segundos para salir
+Cada toque, o cada tecla de un teclado conectado, suena como una nota suave de piano, todas en una escala que siempre suena bien.
+Para que el bebé no salga del piano, activa Acceso Guiado: Ajustes › Accesibilidad › Acceso Guiado y, con el piano sonando, pulsa tres veces el botón lateral.
+Para que el bebé no salga del piano, fíjalo: Ajustes › Seguridad › Fijar aplicaciones y fija Mash Piano desde las aplicaciones recientes.
+Empezar a tocar
+Notas
+Cinco notas
+Do re mi sol la. Siempre suena bonito.
+Siete notas
+Las teclas blancas: do re mi fa sol la si.
+Las doce
+Teclas blancas y negras, todas las notas.
+Fuegos artificiales
+Un estallido de color con cada nota. No hace falta si el bebé no ve la pantalla.
+Nombres de notas en las teclas
+Muestra C D E F G A B en cada tecla, para aprender las notas juntos.
+Bloquear también el ratón y el trackpad
+Recomendado en portátiles. Para salir, escribe quitpiano.
+Teclado conectado
+El bebé toca el teclado, cada tecla una nota, como en un ordenador.
+Sin teclado
+El bebé toca las teclas grandes de colores en la pantalla. Conecta un teclado para tocar con él.
+Mash Piano también es gratis para Mac y Windows, donde el bebé toca un teclado de ordenador de verdad y todo el teclado queda bloqueado.
+Descargar para Mac y Windows
+`)
 
-// textsFi are the messages without arguments in fi.
-var textsFi = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Käynnistyttyään piano täyttää näytön ja ottaa koko näppäimistön haltuunsa. Mitä tahansa vauva painaa, kuuluu pehmeä pianon sävel, eikä mikään sulje sovellusta, vaihda ohjelmaa tai avaa järjestelmän pikanäppäimiä. Jokaisella näppäimellä on oma sävelensä: matala vasemmalla alhaalla ja korkea oikealla ylhäällä."+
-	"Lopettaminen: pidä hiirtä näytön oikeassa yläkulmassa 3 sekuntia tai kirjoita näppäimistöllä quitpiano."+
-	"Lopettaminen: kirjoita näppäimistöllä quitpiano."+
-	"Piano tarvitsee Käyttöapu-luvan ottaakseen näppäimistön haltuun. Avaa asetus ja laita Mash Piano päälle; tämä rivi muuttuu itsestään vihreäksi."+
-	"Piano voi ottaa koko näppäimistön haltuunsa."+
-	"Avaa Käyttöapu-asetukset"+
-	"Ladataan pianoa…"+
-	"Äänenvoimakkuus"+
-	"Näppäimistön äänenvoimakkuusnäppäimet ovat lukittuina vauvan soittaessa, joten säädä se ensin tästä."+
-	"Kokeile"+
-	"Tämän ulostulon äänenvoimakkuutta ei voi lukea, kuten HDMI:n ja joidenkin kaiuttimien kohdalla. Tarkista, ettei ääni ole liian kova."+
-	"Aloita soittaminen (koko näyttö, näppäimistö lukittu)"+
-	"Toinen sovellus on laittanut suojatun näppäimistösyötön päälle, kuten Päätteen suojattu syöttö tai salasanakenttä, eikä mikään sovellus voi silloin lukita näppäimistöä. Laita se pois tai käynnistä tietokone uudelleen ja aloita sitten uudestaan."+
-	"Näppäimistöä ei voitu lukita. Tarkista, että Mash Piano on päällä kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Käyttöapu; päivityksen jälkeen poista vanha kohde (−) ja lisää se uudelleen."+
-	"Näppäimistöä ei voitu lukita. Sulje Mash Piano ja avaa se uudelleen; jos se ei vieläkään toimi, käynnistä tietokone uudelleen."+
-	"Ctrl+Alt+Del-yhdistelmää ei voi estää mikään sovellus; Win+L on estetty vauvan soittaessa."+
-	"Vanhemmat: lopeta pitämällä oikeaa yläkulmaa 3 sekuntia"+
-	"Jokainen napautus tai liitetyn näppäimistön näppäin soittaa pehmeän pianon sävelen, ja kaikki ovat asteikossa, joka kuulostaa aina kauniilta yhdessä."+
-	"Pitääksesi vauvan pianossa laita Ohjattu käyttö päälle: Asetukset › Käyttöapu › Ohjattu käyttö, ja paina sitten sivupainiketta kolmesti pianon soidessa."+
-	"Pitääksesi vauvan pianossa kiinnitä se: Asetukset › Tietoturva › Sovelluksen kiinnitys, ja kiinnitä sitten Mash Piano viimeisimmistä sovelluksista."+
-	"Aloita soittaminen"+
-	"Sävelet"+
-	"Viisi säveltä"+
-	"Do re mi sol la. Kuulostaa aina ihanalta."+
-	"Seitsemän säveltä"+
-	"Valkoiset koskettimet, do re mi fa sol la ti."+
-	"Kaikki kaksitoista"+
-	"Valkoiset ja mustat koskettimet, jokainen sävel."+
-	"Ilotulitus"+
-	"Värikäs räjähdys jokaisesta sävelestä. Ei tarpeen, jos vauva ei näe näyttöä."+
-	"Nuottien nimet koskettimissa"+
-	"Näyttää C D E F G A B jokaisessa koskettimessa, niin opitte sävelet yhdessä."+
-	"Lukitse myös hiiri ja ohjauslevy"+
-	"Suositellaan kannettavissa. Lopeta silloin kirjoittamalla quitpiano."+
-	"Näppäimistö liitetty"+
-	"Vauva soittaa näppäimistöä, jokainen näppäin yksi sävel, kuten tietokoneella."+
-	"Ei näppäimistöä"+
-	"Vauva napauttaa näytön isoja värikkäitä koskettimia. Liitä näppäimistö soittaaksesi sillä."+
-	"Mash Piano on ilmainen myös Macille ja Windowsille: niissä vauva soittaa oikeaa tietokoneen näppäimistöä, ja koko näppäimistö on lukittu."+
-	"Lataa Macille ja Windowsille",
-	[]uint16{
-		10,
-		10,
-		339,
-		112,
-		52,
-		155,
-		47,
-		26,
-		18,
-		17,
-		112,
-		7,
-		138,
-		58,
-		265,
-		220,
-		135,
-		96,
-		59,
-		157,
-		166,
-		156,
-		18,
-		8,
-		15,
-		41,
-		20,
-		45,
-		18,
-		49,
-		10,
-		86,
-		28,
-		81,
-		33,
-		68,
-		23,
-		84,
-		19,
-		100,
-		146,
-		28,
-	})
+// textsFi are the messages without arguments in fi, one a line.
+var textsFi = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Käynnistyttyään piano täyttää näytön ja ottaa koko näppäimistön haltuunsa. Mitä tahansa vauva painaa, kuuluu pehmeä pianon sävel, eikä mikään sulje sovellusta, vaihda ohjelmaa tai avaa järjestelmän pikanäppäimiä. Jokaisella näppäimellä on oma sävelensä: matala vasemmalla alhaalla ja korkea oikealla ylhäällä.
+Lopettaminen: pidä hiirtä näytön oikeassa yläkulmassa 3 sekuntia tai kirjoita näppäimistöllä quitpiano.
+Lopettaminen: kirjoita näppäimistöllä quitpiano.
+Piano tarvitsee Käyttöapu-luvan ottaakseen näppäimistön haltuun. Avaa asetus ja laita Mash Piano päälle; tämä rivi muuttuu itsestään vihreäksi.
+Piano voi ottaa koko näppäimistön haltuunsa.
+Avaa Käyttöapu-asetukset
+Ladataan pianoa…
+Äänenvoimakkuus
+Näppäimistön äänenvoimakkuusnäppäimet ovat lukittuina vauvan soittaessa, joten säädä se ensin tästä.
+Kokeile
+Tämän ulostulon äänenvoimakkuutta ei voi lukea, kuten HDMI:n ja joidenkin kaiuttimien kohdalla. Tarkista, ettei ääni ole liian kova.
+Aloita soittaminen (koko näyttö, näppäimistö lukittu)
+Toinen sovellus on laittanut suojatun näppäimistösyötön päälle, kuten Päätteen suojattu syöttö tai salasanakenttä, eikä mikään sovellus voi silloin lukita näppäimistöä. Laita se pois tai käynnistä tietokone uudelleen ja aloita sitten uudestaan.
+Näppäimistöä ei voitu lukita. Tarkista, että Mash Piano on päällä kohdassa Järjestelmäasetukset › Tietosuoja ja suojaus › Käyttöapu; päivityksen jälkeen poista vanha kohde (−) ja lisää se uudelleen.
+Näppäimistöä ei voitu lukita. Sulje Mash Piano ja avaa se uudelleen; jos se ei vieläkään toimi, käynnistä tietokone uudelleen.
+Ctrl+Alt+Del-yhdistelmää ei voi estää mikään sovellus; Win+L on estetty vauvan soittaessa.
+Vanhemmat: lopeta pitämällä oikeaa yläkulmaa 3 sekuntia
+Jokainen napautus tai liitetyn näppäimistön näppäin soittaa pehmeän pianon sävelen, ja kaikki ovat asteikossa, joka kuulostaa aina kauniilta yhdessä.
+Pitääksesi vauvan pianossa laita Ohjattu käyttö päälle: Asetukset › Käyttöapu › Ohjattu käyttö, ja paina sitten sivupainiketta kolmesti pianon soidessa.
+Pitääksesi vauvan pianossa kiinnitä se: Asetukset › Tietoturva › Sovelluksen kiinnitys, ja kiinnitä sitten Mash Piano viimeisimmistä sovelluksista.
+Aloita soittaminen
+Sävelet
+Viisi säveltä
+Do re mi sol la. Kuulostaa aina ihanalta.
+Seitsemän säveltä
+Valkoiset koskettimet, do re mi fa sol la ti.
+Kaikki kaksitoista
+Valkoiset ja mustat koskettimet, jokainen sävel.
+Ilotulitus
+Värikäs räjähdys jokaisesta sävelestä. Ei tarpeen, jos vauva ei näe näyttöä.
+Nuottien nimet koskettimissa
+Näyttää C D E F G A B jokaisessa koskettimessa, niin opitte sävelet yhdessä.
+Lukitse myös hiiri ja ohjauslevy
+Suositellaan kannettavissa. Lopeta silloin kirjoittamalla quitpiano.
+Näppäimistö liitetty
+Vauva soittaa näppäimistöä, jokainen näppäin yksi sävel, kuten tietokoneella.
+Ei näppäimistöä
+Vauva napauttaa näytön isoja värikkäitä koskettimia. Liitä näppäimistö soittaaksesi sillä.
+Mash Piano on ilmainen myös Macille ja Windowsille: niissä vauva soittaa oikeaa tietokoneen näppäimistöä, ja koko näppäimistö on lukittu.
+Lataa Macille ja Windowsille
+`)
 
-// textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Une fois lancé, le piano occupe tout l’écran et prend tout le clavier. Chaque touche que bébé presse joue une douce note de piano, et rien ne quitte l’app, ne change d’application ni n’ouvre de raccourci système. Chaque touche a sa note : grave en bas à gauche, aiguë en haut à droite."+
-	"Pour arrêter : maintenez la souris dans le coin supérieur droit de l’écran pendant 3 secondes, ou tapez quitpiano au clavier."+
-	"Pour arrêter : tapez quitpiano au clavier."+
-	"Le piano a besoin de l’autorisation Accessibilité pour prendre le clavier. Ouvrez le réglage et activez Mash Piano ; cette ligne passe au vert d’elle-même."+
-	"Le piano peut prendre tout le clavier."+
-	"Ouvrir les réglages Accessibilité"+
-	"Chargement du piano…"+
-	"Volume"+
-	"Les touches de volume du clavier sont verrouillées pendant que bébé joue : réglez-le d’abord ici."+
-	"Essayer"+
-	"Le volume de cette sortie ne peut pas être lu, comme avec le HDMI et certaines enceintes. Vérifiez qu’il n’est pas trop fort."+
-	"Commencer à jouer (plein écran, clavier verrouillé)"+
-	"Une autre app a activé la saisie sécurisée au clavier, comme celle du Terminal ou un champ de mot de passe, et aucune app ne peut alors verrouiller le clavier. Désactivez-la ou redémarrez l’ordinateur, puis recommencez."+
-	"Le clavier n’a pas pu être verrouillé. Vérifiez que Mash Piano est activé dans Réglages Système › Confidentialité et sécurité › Accessibilité ; après une mise à jour, supprimez l’ancienne entrée (−) et ajoutez-la à nouveau."+
-	"Le clavier n’a pas pu être verrouillé. Fermez Mash Piano puis rouvrez-le ; si le problème persiste, redémarrez l’ordinateur."+
-	"Aucune app ne peut bloquer Ctrl+Alt+Suppr ; Win+L est bloqué pendant que bébé joue."+
-	"Parents : maintenez le coin supérieur droit 3 secondes pour arrêter"+
-	"Chaque toucher, ou chaque touche d’un clavier branché, joue une douce note de piano, toutes dans une gamme qui sonne toujours juste."+
-	"Pour garder bébé dans le piano, activez l’Accès guidé : Réglages › Accessibilité › Accès guidé, puis cliquez trois fois sur le bouton latéral pendant que le piano joue."+
-	"Pour garder bébé dans le piano, épinglez-le : Paramètres › Sécurité › Épinglage d’application, puis épinglez Mash Piano depuis les applis récentes."+
-	"Commencer à jouer"+
-	"Notes"+
-	"Cinq notes"+
-	"Do ré mi sol la. Toujours joli."+
-	"Sept notes"+
-	"Les touches blanches, do ré mi fa sol la si."+
-	"Les douze"+
-	"Touches blanches et noires, toutes les notes."+
-	"Feux d’artifice"+
-	"Une gerbe de couleurs pour chaque note. Inutile si bébé ne voit pas l’écran."+
-	"Noms des notes sur les touches"+
-	"Affiche C D E F G A B sur chaque touche, pour apprendre les notes ensemble."+
-	"Verrouiller aussi la souris et le trackpad"+
-	"Conseillé sur les portables. Arrêtez alors en tapant quitpiano."+
-	"Clavier connecté"+
-	"Bébé joue sur le clavier, une note par touche, comme sur un ordinateur."+
-	"Pas de clavier"+
-	"Bébé touche les grandes touches colorées à l’écran. Branchez un clavier pour jouer dessus."+
-	"Mash Piano est aussi gratuit sur Mac et Windows : bébé joue sur un vrai clavier d’ordinateur, entièrement verrouillé."+
-	"Télécharger pour Mac et Windows",
-	[]uint16{
-		10,
-		10,
-		301,
-		130,
-		43,
-		162,
-		38,
-		35,
-		22,
-		6,
-		103,
-		7,
-		131,
-		54,
-		226,
-		247,
-		132,
-		86,
-		69,
-		135,
-		183,
-		162,
-		18,
-		5,
-		10,
-		32,
-		10,
-		45,
-		9,
-		45,
-		17,
-		81,
-		30,
-		75,
-		42,
-		65,
-		17,
-		73,
-		14,
-		97,
-		123,
-		33,
-	})
+// textsFr are the messages without arguments in fr, one a line.
+var textsFr = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Une fois lancé, le piano occupe tout l’écran et prend tout le clavier. Chaque touche que bébé presse joue une douce note de piano, et rien ne quitte l’app, ne change d’application ni n’ouvre de raccourci système. Chaque touche a sa note : grave en bas à gauche, aiguë en haut à droite.
+Pour arrêter : maintenez la souris dans le coin supérieur droit de l’écran pendant 3 secondes, ou tapez quitpiano au clavier.
+Pour arrêter : tapez quitpiano au clavier.
+Le piano a besoin de l’autorisation Accessibilité pour prendre le clavier. Ouvrez le réglage et activez Mash Piano ; cette ligne passe au vert d’elle-même.
+Le piano peut prendre tout le clavier.
+Ouvrir les réglages Accessibilité
+Chargement du piano…
+Volume
+Les touches de volume du clavier sont verrouillées pendant que bébé joue : réglez-le d’abord ici.
+Essayer
+Le volume de cette sortie ne peut pas être lu, comme avec le HDMI et certaines enceintes. Vérifiez qu’il n’est pas trop fort.
+Commencer à jouer (plein écran, clavier verrouillé)
+Une autre app a activé la saisie sécurisée au clavier, comme celle du Terminal ou un champ de mot de passe, et aucune app ne peut alors verrouiller le clavier. Désactivez-la ou redémarrez l’ordinateur, puis recommencez.
+Le clavier n’a pas pu être verrouillé. Vérifiez que Mash Piano est activé dans Réglages Système › Confidentialité et sécurité › Accessibilité ; après une mise à jour, supprimez l’ancienne entrée (−) et ajoutez-la à nouveau.
+Le clavier n’a pas pu être verrouillé. Fermez Mash Piano puis rouvrez-le ; si le problème persiste, redémarrez l’ordinateur.
+Aucune app ne peut bloquer Ctrl+Alt+Suppr ; Win+L est bloqué pendant que bébé joue.
+Parents : maintenez le coin supérieur droit 3 secondes pour arrêter
+Chaque toucher, ou chaque touche d’un clavier branché, joue une douce note de piano, toutes dans une gamme qui sonne toujours juste.
+Pour garder bébé dans le piano, activez l’Accès guidé : Réglages › Accessibilité › Accès guidé, puis cliquez trois fois sur le bouton latéral pendant que le piano joue.
+Pour garder bébé dans le piano, épinglez-le : Paramètres › Sécurité › Épinglage d’application, puis épinglez Mash Piano depuis les applis récentes.
+Commencer à jouer
+Notes
+Cinq notes
+Do ré mi sol la. Toujours joli.
+Sept notes
+Les touches blanches, do ré mi fa sol la si.
+Les douze
+Touches blanches et noires, toutes les notes.
+Feux d’artifice
+Une gerbe de couleurs pour chaque note. Inutile si bébé ne voit pas l’écran.
+Noms des notes sur les touches
+Affiche C D E F G A B sur chaque touche, pour apprendre les notes ensemble.
+Verrouiller aussi la souris et le trackpad
+Conseillé sur les portables. Arrêtez alors en tapant quitpiano.
+Clavier connecté
+Bébé joue sur le clavier, une note par touche, comme sur un ordinateur.
+Pas de clavier
+Bébé touche les grandes touches colorées à l’écran. Branchez un clavier pour jouer dessus.
+Mash Piano est aussi gratuit sur Mac et Windows : bébé joue sur un vrai clavier d’ordinateur, entièrement verrouillé.
+Télécharger pour Mac et Windows
+`)
 
-// textsHe are the messages without arguments in he.
-var textsHe = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"אחרי ההפעלה הפסנתר ממלא את המסך ומשתלט על כל המקלדת. כל מקש שהתינוק לוחץ מנגן צליל פסנתר רך, ושום דבר לא סוגר את היישום, לא מחליף יישומים ולא פותח קיצורי מערכת. לכל מקש צליל משלו: נמוך למטה משמאל וגבוה למעלה מימין."+
-	"כדי לעצור: החזיקו את העכבר בפינה הימנית העליונה של המסך במשך 3 שניות, או הקלידו quitpiano במקלדת."+
-	"כדי לעצור: הקלידו quitpiano במקלדת."+
-	"הפסנתר צריך את הרשאת הנגישות כדי להשתלט על המקלדת. פתחו את ההגדרה והפעילו את Mash Piano; השורה הזו תהפוך לירוקה מעצמה."+
-	"הפסנתר יכול להשתלט על כל המקלדת."+
-	"פתיחת הגדרות הנגישות"+
-	"טוען את הפסנתר…"+
-	"עוצמת קול"+
-	"מקשי עוצמת הקול במקלדת נעולים בזמן שהתינוק מנגן, לכן כוונו אותה כאן קודם."+
-	"נסו"+
-	"אי אפשר לקרוא את עוצמת הקול של יציאה זו, כמו ב-HDMI ובחלק מהרמקולים. ודאו שהיא לא חזקה מדי."+
-	"להתחיל לנגן (מסך מלא, מקלדת נעולה)"+
-	"יישום אחר הפעיל הזנת מקלדת מאובטחת, כמו ב-Terminal או בשדה סיסמה, ואז אף יישום לא יכול לנעול את המקלדת. כבו אותה או הפעילו מחדש את המחשב, ואז התחילו שוב."+
-	"לא ניתן היה לנעול את המקלדת. ודאו ש-Mash Piano מופעל בהגדרות המערכת › פרטיות ואבטחה › נגישות; אחרי עדכון, הסירו את הרשומה הישנה (−) והוסיפו אותה מחדש."+
-	"לא ניתן היה לנעול את המקלדת. סגרו את Mash Piano ופתחו אותו שוב; אם זה עדיין לא עובד, הפעילו מחדש את המחשב."+
-	"אף יישום לא יכול לחסום את Ctrl+Alt+Del; \u200fWin+L חסום בזמן שהתינוק מנגן."+
-	"להורים: החזיקו את הפינה הימנית העליונה 3 שניות כדי לעצור"+
-	"כל נגיעה, או כל מקש במקלדת מחוברת, מנגנים צליל פסנתר רך, וכולם מסולם שתמיד נשמע יפה ביחד."+
-	"כדי שהתינוק יישאר בפסנתר, הפעילו גישה מודרכת: הגדרות › נגישות › גישה מודרכת, ואז לחצו שלוש פעמים על הכפתור הצדדי בזמן שהפסנתר מנגן."+
-	"כדי שהתינוק יישאר בפסנתר, הצמידו אותו: הגדרות › אבטחה › הצמדת אפליקציה, ואז הצמידו את Mash Piano מתוך האפליקציות האחרונות."+
-	"להתחיל לנגן"+
-	"צלילים"+
-	"חמישה צלילים"+
-	"דו רה מי סול לה. תמיד נשמע מקסים."+
-	"שבעה צלילים"+
-	"הקלידים הלבנים, דו רה מי פה סול לה סי."+
-	"כל השנים־עשר"+
-	"קלידים לבנים ושחורים, כל צליל."+
-	"זיקוקים"+
-	"פרץ צבעוני לכל צליל. לא נחוץ אם התינוק לא רואה את המסך."+
-	"שמות התווים על הקלידים"+
-	"מציג C D E F G A B על כל קליד, כדי ללמוד את התווים יחד."+
-	"לנעול גם את העכבר ומשטח המגע"+
-	"מומלץ במחשבים ניידים. כדי לעצור, הקלידו quitpiano."+
-	"מקלדת מחוברת"+
-	"התינוק מנגן על המקלדת, כל מקש צליל, כמו במחשב."+
-	"אין מקלדת"+
-	"התינוק נוגע בקלידים הצבעוניים הגדולים שעל המסך. חברו מקלדת כדי לנגן עליה."+
-	"Mash Piano זמין בחינם גם ל-Mac ול-Windows, שם התינוק מנגן על מקלדת מחשב אמיתית וכל המקלדת נעולה."+
-	"הורדה ל-Mac ול-Windows",
-	[]uint16{
-		10,
-		10,
-		382,
-		165,
-		55,
-		204,
-		58,
-		38,
-		29,
-		17,
-		132,
-		6,
-		157,
-		60,
-		264,
-		261,
-		178,
-		111,
-		101,
-		158,
-		238,
-		214,
-		21,
-		12,
-		23,
-		57,
-		21,
-		66,
-		23,
-		54,
-		14,
-		97,
-		41,
-		86,
-		51,
-		82,
-		23,
-		81,
-		17,
-		133,
-		153,
-		30,
-	})
+// textsHe are the messages without arguments in he, one a line.
+var textsHe = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+אחרי ההפעלה הפסנתר ממלא את המסך ומשתלט על כל המקלדת. כל מקש שהתינוק לוחץ מנגן צליל פסנתר רך, ושום דבר לא סוגר את היישום, לא מחליף יישומים ולא פותח קיצורי מערכת. לכל מקש צליל משלו: נמוך למטה משמאל וגבוה למעלה מימין.
+כדי לעצור: החזיקו את העכבר בפינה הימנית העליונה של המסך במשך 3 שניות, או הקלידו quitpiano במקלדת.
+כדי לעצור: הקלידו quitpiano במקלדת.
+הפסנתר צריך את הרשאת הנגישות כדי להשתלט על המקלדת. פתחו את ההגדרה והפעילו את Mash Piano; השורה הזו תהפוך לירוקה מעצמה.
+הפסנתר יכול להשתלט על כל המקלדת.
+פתיחת הגדרות הנגישות
+טוען את הפסנתר…
+עוצמת קול
+מקשי עוצמת הקול במקלדת נעולים בזמן שהתינוק מנגן, לכן כוונו אותה כאן קודם.
+נסו
+אי אפשר לקרוא את עוצמת הקול של יציאה זו, כמו ב-HDMI ובחלק מהרמקולים. ודאו שהיא לא חזקה מדי.
+להתחיל לנגן (מסך מלא, מקלדת נעולה)
+יישום אחר הפעיל הזנת מקלדת מאובטחת, כמו ב-Terminal או בשדה סיסמה, ואז אף יישום לא יכול לנעול את המקלדת. כבו אותה או הפעילו מחדש את המחשב, ואז התחילו שוב.
+לא ניתן היה לנעול את המקלדת. ודאו ש-Mash Piano מופעל בהגדרות המערכת › פרטיות ואבטחה › נגישות; אחרי עדכון, הסירו את הרשומה הישנה (−) והוסיפו אותה מחדש.
+לא ניתן היה לנעול את המקלדת. סגרו את Mash Piano ופתחו אותו שוב; אם זה עדיין לא עובד, הפעילו מחדש את המחשב.
+אף יישום לא יכול לחסום את Ctrl+Alt+Del; ‏Win+L חסום בזמן שהתינוק מנגן.
+להורים: החזיקו את הפינה הימנית העליונה 3 שניות כדי לעצור
+כל נגיעה, או כל מקש במקלדת מחוברת, מנגנים צליל פסנתר רך, וכולם מסולם שתמיד נשמע יפה ביחד.
+כדי שהתינוק יישאר בפסנתר, הפעילו גישה מודרכת: הגדרות › נגישות › גישה מודרכת, ואז לחצו שלוש פעמים על הכפתור הצדדי בזמן שהפסנתר מנגן.
+כדי שהתינוק יישאר בפסנתר, הצמידו אותו: הגדרות › אבטחה › הצמדת אפליקציה, ואז הצמידו את Mash Piano מתוך האפליקציות האחרונות.
+להתחיל לנגן
+צלילים
+חמישה צלילים
+דו רה מי סול לה. תמיד נשמע מקסים.
+שבעה צלילים
+הקלידים הלבנים, דו רה מי פה סול לה סי.
+כל השנים־עשר
+קלידים לבנים ושחורים, כל צליל.
+זיקוקים
+פרץ צבעוני לכל צליל. לא נחוץ אם התינוק לא רואה את המסך.
+שמות התווים על הקלידים
+מציג C D E F G A B על כל קליד, כדי ללמוד את התווים יחד.
+לנעול גם את העכבר ומשטח המגע
+מומלץ במחשבים ניידים. כדי לעצור, הקלידו quitpiano.
+מקלדת מחוברת
+התינוק מנגן על המקלדת, כל מקש צליל, כמו במחשב.
+אין מקלדת
+התינוק נוגע בקלידים הצבעוניים הגדולים שעל המסך. חברו מקלדת כדי לנגן עליה.
+Mash Piano זמין בחינם גם ל-Mac ול-Windows, שם התינוק מנגן על מקלדת מחשב אמיתית וכל המקלדת נעולה.
+הורדה ל-Mac ול-Windows
+`)
 
-// textsHi are the messages without arguments in hi.
-var textsHi = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"शुरू करने पर पियानो पूरी स्क्रीन पर आ जाता है और पूरा कीबोर्ड अपने हाथ में ले लेता है। बच्चा जो भी दबाए, एक मधुर पियानो सुर बजता है, और कुछ भी ऐप बंद नहीं करता, ऐप नहीं बदलता और सिस्टम शॉर्टकट नहीं खोलता। हर कुंजी का अपना सुर है, नीचे बाईं ओर नीचा और ऊपर दाईं ओर ऊँचा।"+
-	"रोकने के लिए: माउस को स्क्रीन के ऊपरी दाएँ कोने में 3 सेकंड दबाए रखें, या कीबोर्ड पर quitpiano टाइप करें।"+
-	"रोकने के लिए: कीबोर्ड पर quitpiano टाइप करें।"+
-	"कीबोर्ड अपने हाथ में लेने के लिए पियानो को ऐक्सेसिबिलिटी अनुमति चाहिए। सेटिंग खोलें और Mash Piano चालू करें; यह पंक्ति अपने आप हरी हो जाएगी।"+
-	"पियानो पूरा कीबोर्ड अपने हाथ में ले सकता है।"+
-	"ऐक्सेसिबिलिटी सेटिंग्ज़ खोलें"+
-	"पियानो लोड हो रहा है…"+
-	"आवाज़"+
-	"बच्चे के खेलते समय कीबोर्ड की वॉल्यूम कुंजियाँ लॉक रहती हैं, इसलिए पहले यहाँ सेट कर लें।"+
-	"सुनकर देखें"+
-	"इस आउटपुट की आवाज़ पढ़ी नहीं जा सकती, जैसे HDMI और कुछ स्पीकर में। जाँच लें कि बहुत तेज़ न हो।"+
-	"बजाना शुरू करें (पूरी स्क्रीन, कीबोर्ड लॉक)"+
-	"किसी दूसरे ऐप ने सुरक्षित कीबोर्ड प्रविष्टि चालू कर दी है, जैसे Terminal में या पासवर्ड फ़ील्ड में, और तब कोई भी ऐप कीबोर्ड लॉक नहीं कर सकता। उसे बंद करें, या कंप्यूटर रीस्टार्ट करें, फिर दोबारा शुरू करें।"+
-	"कीबोर्ड लॉक नहीं हो सका। जाँचें कि सिस्टम सेटिंग्ज़ › गोपनीयता और सुरक्षा › ऐक्सेसिबिलिटी में Mash Piano चालू है; अपडेट के बाद पुरानी प्रविष्टि हटाएँ (−) और फिर से जोड़ें।"+
-	"कीबोर्ड लॉक नहीं हो सका। Mash Piano बंद करके फिर से खोलें; अगर फिर भी न हो, तो कंप्यूटर रीस्टार्ट करें।"+
-	"Ctrl+Alt+Del को कोई ऐप नहीं रोक सकता; बच्चे के खेलते समय Win+L रोका रहता है।"+
-	"माता-पिता: रोकने के लिए ऊपरी दायाँ कोना 3 सेकंड दबाए रखें"+
-	"हर टैप, या जुड़े कीबोर्ड की हर कुंजी, एक मधुर पियानो सुर बजाती है, सब ऐसे सरगम में जो हमेशा साथ में अच्छा लगता है।"+
-	"बच्चे को पियानो में ही रखने के लिए, गाइडेड ऐक्सेस चालू करें: सेटिंग्ज़ › ऐक्सेसिबिलिटी › गाइडेड ऐक्सेस, फिर पियानो बजते समय साइड बटन तीन बार दबाएँ।"+
-	"बच्चे को पियानो में ही रखने के लिए, उसे पिन करें: सेटिंग › सुरक्षा › ऐप पिन करना, फिर हाल ही के ऐप में से Mash Piano को पिन करें।"+
-	"बजाना शुरू करें"+
-	"सुर"+
-	"पाँच सुर"+
-	"सा रे ग प ध। हमेशा प्यारा लगता है।"+
-	"सात सुर"+
-	"सफ़ेद कुंजियाँ, सा रे ग म प ध नि।"+
-	"सभी बारह"+
-	"सफ़ेद और काली कुंजियाँ, हर सुर।"+
-	"आतिशबाज़ी"+
-	"हर सुर पर एक रंगीन फुहार। अगर बच्चा स्क्रीन नहीं देख सकता तो ज़रूरी नहीं।"+
-	"कुंजियों पर सुरों के नाम"+
-	"हर कुंजी पर C D E F G A B दिखाता है, ताकि आप साथ में सुर सीख सकें।"+
-	"माउस और ट्रैकपैड भी लॉक करें"+
-	"लैपटॉप पर सुझाया गया। तब रोकने के लिए quitpiano टाइप करें।"+
-	"कीबोर्ड जुड़ा है"+
-	"बच्चा कीबोर्ड बजाता है, हर कुंजी एक सुर, जैसे कंप्यूटर पर।"+
-	"कोई कीबोर्ड नहीं"+
-	"बच्चा स्क्रीन पर बड़ी रंगीन कुंजियाँ टैप करता है। उस पर बजाने के लिए कीबोर्ड जोड़ें।"+
-	"Mash Piano Mac और Windows के लिए भी मुफ़्त है, जहाँ बच्चा असली कंप्यूटर कीबोर्ड बजाता है और पूरा कीबोर्ड लॉक रहता है।"+
-	"Mac और Windows के लिए डाउनलोड करें",
-	[]uint16{
-		10,
-		10,
-		680,
-		251,
-		101,
-		350,
-		116,
-		83,
-		55,
-		15,
-		230,
-		31,
-		232,
-		111,
-		515,
-		429,
-		247,
-		164,
-		145,
-		288,
-		383,
-		305,
-		41,
-		9,
-		22,
-		86,
-		19,
-		81,
-		22,
-		81,
-		27,
-		191,
-		64,
-		146,
-		74,
-		136,
-		44,
-		150,
-		44,
-		222,
-		267,
-		70,
-	})
+// textsHi are the messages without arguments in hi, one a line.
+var textsHi = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+शुरू करने पर पियानो पूरी स्क्रीन पर आ जाता है और पूरा कीबोर्ड अपने हाथ में ले लेता है। बच्चा जो भी दबाए, एक मधुर पियानो सुर बजता है, और कुछ भी ऐप बंद नहीं करता, ऐप नहीं बदलता और सिस्टम शॉर्टकट नहीं खोलता। हर कुंजी का अपना सुर है, नीचे बाईं ओर नीचा और ऊपर दाईं ओर ऊँचा।
+रोकने के लिए: माउस को स्क्रीन के ऊपरी दाएँ कोने में 3 सेकंड दबाए रखें, या कीबोर्ड पर quitpiano टाइप करें।
+रोकने के लिए: कीबोर्ड पर quitpiano टाइप करें।
+कीबोर्ड अपने हाथ में लेने के लिए पियानो को ऐक्सेसिबिलिटी अनुमति चाहिए। सेटिंग खोलें और Mash Piano चालू करें; यह पंक्ति अपने आप हरी हो जाएगी।
+पियानो पूरा कीबोर्ड अपने हाथ में ले सकता है।
+ऐक्सेसिबिलिटी सेटिंग्ज़ खोलें
+पियानो लोड हो रहा है…
+आवाज़
+बच्चे के खेलते समय कीबोर्ड की वॉल्यूम कुंजियाँ लॉक रहती हैं, इसलिए पहले यहाँ सेट कर लें।
+सुनकर देखें
+इस आउटपुट की आवाज़ पढ़ी नहीं जा सकती, जैसे HDMI और कुछ स्पीकर में। जाँच लें कि बहुत तेज़ न हो।
+बजाना शुरू करें (पूरी स्क्रीन, कीबोर्ड लॉक)
+किसी दूसरे ऐप ने सुरक्षित कीबोर्ड प्रविष्टि चालू कर दी है, जैसे Terminal में या पासवर्ड फ़ील्ड में, और तब कोई भी ऐप कीबोर्ड लॉक नहीं कर सकता। उसे बंद करें, या कंप्यूटर रीस्टार्ट करें, फिर दोबारा शुरू करें।
+कीबोर्ड लॉक नहीं हो सका। जाँचें कि सिस्टम सेटिंग्ज़ › गोपनीयता और सुरक्षा › ऐक्सेसिबिलिटी में Mash Piano चालू है; अपडेट के बाद पुरानी प्रविष्टि हटाएँ (−) और फिर से जोड़ें।
+कीबोर्ड लॉक नहीं हो सका। Mash Piano बंद करके फिर से खोलें; अगर फिर भी न हो, तो कंप्यूटर रीस्टार्ट करें।
+Ctrl+Alt+Del को कोई ऐप नहीं रोक सकता; बच्चे के खेलते समय Win+L रोका रहता है।
+माता-पिता: रोकने के लिए ऊपरी दायाँ कोना 3 सेकंड दबाए रखें
+हर टैप, या जुड़े कीबोर्ड की हर कुंजी, एक मधुर पियानो सुर बजाती है, सब ऐसे सरगम में जो हमेशा साथ में अच्छा लगता है।
+बच्चे को पियानो में ही रखने के लिए, गाइडेड ऐक्सेस चालू करें: सेटिंग्ज़ › ऐक्सेसिबिलिटी › गाइडेड ऐक्सेस, फिर पियानो बजते समय साइड बटन तीन बार दबाएँ।
+बच्चे को पियानो में ही रखने के लिए, उसे पिन करें: सेटिंग › सुरक्षा › ऐप पिन करना, फिर हाल ही के ऐप में से Mash Piano को पिन करें।
+बजाना शुरू करें
+सुर
+पाँच सुर
+सा रे ग प ध। हमेशा प्यारा लगता है।
+सात सुर
+सफ़ेद कुंजियाँ, सा रे ग म प ध नि।
+सभी बारह
+सफ़ेद और काली कुंजियाँ, हर सुर।
+आतिशबाज़ी
+हर सुर पर एक रंगीन फुहार। अगर बच्चा स्क्रीन नहीं देख सकता तो ज़रूरी नहीं।
+कुंजियों पर सुरों के नाम
+हर कुंजी पर C D E F G A B दिखाता है, ताकि आप साथ में सुर सीख सकें।
+माउस और ट्रैकपैड भी लॉक करें
+लैपटॉप पर सुझाया गया। तब रोकने के लिए quitpiano टाइप करें।
+कीबोर्ड जुड़ा है
+बच्चा कीबोर्ड बजाता है, हर कुंजी एक सुर, जैसे कंप्यूटर पर।
+कोई कीबोर्ड नहीं
+बच्चा स्क्रीन पर बड़ी रंगीन कुंजियाँ टैप करता है। उस पर बजाने के लिए कीबोर्ड जोड़ें।
+Mash Piano Mac और Windows के लिए भी मुफ़्त है, जहाँ बच्चा असली कंप्यूटर कीबोर्ड बजाता है और पूरा कीबोर्ड लॉक रहता है।
+Mac और Windows के लिए डाउनलोड करें
+`)
 
-// textsId are the messages without arguments in id.
-var textsId = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Setelah dimulai, piano memenuhi layar dan mengambil alih seluruh keyboard. Tombol apa pun yang ditekan bayi akan memainkan nada piano yang lembut, dan tidak ada yang menutup app, berpindah app, atau membuka pintasan sistem. Setiap tombol punya nadanya sendiri, rendah di kiri bawah dan tinggi di kanan atas."+
-	"Untuk berhenti: tahan mouse di pojok kanan atas layar selama 3 detik, atau ketik quitpiano di keyboard."+
-	"Untuk berhenti: ketik quitpiano di keyboard."+
-	"Piano memerlukan izin Aksesibilitas untuk mengambil alih keyboard. Buka pengaturan dan nyalakan Mash Piano; baris ini akan berubah hijau dengan sendirinya."+
-	"Piano boleh mengambil alih seluruh keyboard."+
-	"Buka pengaturan Aksesibilitas"+
-	"Memuat piano…"+
-	"Volume"+
-	"Tombol volume keyboard dikunci selama bayi bermain, jadi atur di sini terlebih dahulu."+
-	"Coba"+
-	"Volume output ini tidak dapat dibaca, seperti pada HDMI dan beberapa speaker. Pastikan tidak terlalu keras."+
-	"Mulai bermain (layar penuh, keyboard terkunci)"+
-	"App lain menyalakan input keyboard aman, misalnya di Terminal atau kolom kata sandi, sehingga tidak ada app yang bisa mengunci keyboard. Matikan, atau mulai ulang komputer, lalu mulai lagi."+
-	"Keyboard tidak dapat dikunci. Pastikan Mash Piano dinyalakan di Pengaturan Sistem › Privasi & Keamanan › Aksesibilitas; setelah pembaruan, hapus entri lama (−) lalu tambahkan lagi."+
-	"Keyboard tidak dapat dikunci. Tutup Mash Piano lalu buka lagi; jika masih gagal, mulai ulang komputer."+
-	"Tidak ada app yang bisa memblokir Ctrl+Alt+Del; Win+L diblokir selama bayi bermain."+
-	"Orang tua: tahan pojok kanan atas selama 3 detik untuk berhenti"+
-	"Setiap ketukan, atau setiap tombol pada keyboard yang terpasang, memainkan nada piano yang lembut, semuanya dalam tangga nada yang selalu terdengar indah."+
-	"Agar bayi tetap di piano, nyalakan Akses Terpandu: Pengaturan › Aksesibilitas › Akses Terpandu, lalu klik tiga kali tombol samping saat piano bermain."+
-	"Agar bayi tetap di piano, sematkan aplikasinya: Setelan › Keamanan › Penyematan aplikasi, lalu sematkan Mash Piano dari aplikasi terbaru."+
-	"Mulai bermain"+
-	"Nada"+
-	"Lima nada"+
-	"Do re mi sol la. Selalu terdengar indah."+
-	"Tujuh nada"+
-	"Tuts putih, do re mi fa sol la si."+
-	"Kedua belas nada"+
-	"Tuts putih dan hitam, semua nada."+
-	"Kembang api"+
-	"Ledakan warna untuk setiap nada. Tidak perlu jika bayi tidak bisa melihat layar."+
-	"Nama nada di tuts"+
-	"Menampilkan C D E F G A B di setiap tuts, untuk belajar nada bersama."+
-	"Kunci juga mouse dan trackpad"+
-	"Disarankan untuk laptop. Berhenti dengan mengetik quitpiano."+
-	"Keyboard terhubung"+
-	"Bayi memainkan keyboard, setiap tombol satu nada, seperti di komputer."+
-	"Tidak ada keyboard"+
-	"Bayi mengetuk tuts besar berwarna di layar. Pasang keyboard untuk memainkannya."+
-	"Mash Piano juga gratis untuk Mac dan Windows, tempat bayi memainkan keyboard komputer sungguhan dan seluruh keyboard terkunci."+
-	"Unduh untuk Mac dan Windows",
-	[]uint16{
-		10,
-		10,
-		307,
-		103,
-		44,
-		155,
-		44,
-		29,
-		15,
-		6,
-		86,
-		4,
-		107,
-		46,
-		189,
-		186,
-		102,
-		83,
-		63,
-		154,
-		154,
-		141,
-		13,
-		4,
-		9,
-		40,
-		10,
-		34,
-		16,
-		33,
-		11,
-		80,
-		17,
-		69,
-		29,
-		60,
-		18,
-		70,
-		18,
-		79,
-		126,
-		27,
-	})
+// textsId are the messages without arguments in id, one a line.
+var textsId = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Setelah dimulai, piano memenuhi layar dan mengambil alih seluruh keyboard. Tombol apa pun yang ditekan bayi akan memainkan nada piano yang lembut, dan tidak ada yang menutup app, berpindah app, atau membuka pintasan sistem. Setiap tombol punya nadanya sendiri, rendah di kiri bawah dan tinggi di kanan atas.
+Untuk berhenti: tahan mouse di pojok kanan atas layar selama 3 detik, atau ketik quitpiano di keyboard.
+Untuk berhenti: ketik quitpiano di keyboard.
+Piano memerlukan izin Aksesibilitas untuk mengambil alih keyboard. Buka pengaturan dan nyalakan Mash Piano; baris ini akan berubah hijau dengan sendirinya.
+Piano boleh mengambil alih seluruh keyboard.
+Buka pengaturan Aksesibilitas
+Memuat piano…
+Volume
+Tombol volume keyboard dikunci selama bayi bermain, jadi atur di sini terlebih dahulu.
+Coba
+Volume output ini tidak dapat dibaca, seperti pada HDMI dan beberapa speaker. Pastikan tidak terlalu keras.
+Mulai bermain (layar penuh, keyboard terkunci)
+App lain menyalakan input keyboard aman, misalnya di Terminal atau kolom kata sandi, sehingga tidak ada app yang bisa mengunci keyboard. Matikan, atau mulai ulang komputer, lalu mulai lagi.
+Keyboard tidak dapat dikunci. Pastikan Mash Piano dinyalakan di Pengaturan Sistem › Privasi & Keamanan › Aksesibilitas; setelah pembaruan, hapus entri lama (−) lalu tambahkan lagi.
+Keyboard tidak dapat dikunci. Tutup Mash Piano lalu buka lagi; jika masih gagal, mulai ulang komputer.
+Tidak ada app yang bisa memblokir Ctrl+Alt+Del; Win+L diblokir selama bayi bermain.
+Orang tua: tahan pojok kanan atas selama 3 detik untuk berhenti
+Setiap ketukan, atau setiap tombol pada keyboard yang terpasang, memainkan nada piano yang lembut, semuanya dalam tangga nada yang selalu terdengar indah.
+Agar bayi tetap di piano, nyalakan Akses Terpandu: Pengaturan › Aksesibilitas › Akses Terpandu, lalu klik tiga kali tombol samping saat piano bermain.
+Agar bayi tetap di piano, sematkan aplikasinya: Setelan › Keamanan › Penyematan aplikasi, lalu sematkan Mash Piano dari aplikasi terbaru.
+Mulai bermain
+Nada
+Lima nada
+Do re mi sol la. Selalu terdengar indah.
+Tujuh nada
+Tuts putih, do re mi fa sol la si.
+Kedua belas nada
+Tuts putih dan hitam, semua nada.
+Kembang api
+Ledakan warna untuk setiap nada. Tidak perlu jika bayi tidak bisa melihat layar.
+Nama nada di tuts
+Menampilkan C D E F G A B di setiap tuts, untuk belajar nada bersama.
+Kunci juga mouse dan trackpad
+Disarankan untuk laptop. Berhenti dengan mengetik quitpiano.
+Keyboard terhubung
+Bayi memainkan keyboard, setiap tombol satu nada, seperti di komputer.
+Tidak ada keyboard
+Bayi mengetuk tuts besar berwarna di layar. Pasang keyboard untuk memainkannya.
+Mash Piano juga gratis untuk Mac dan Windows, tempat bayi memainkan keyboard komputer sungguhan dan seluruh keyboard terkunci.
+Unduh untuk Mac dan Windows
+`)
 
-// textsIt are the messages without arguments in it.
-var textsIt = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Una volta avviato, il piano riempie lo schermo e prende tutta la tastiera. Qualunque tasto il bambino prema suona una dolce nota di pianoforte, e niente chiude l’app, cambia applicazione o apre scorciatoie di sistema. Ogni tasto ha la sua nota, grave in basso a sinistra e acuta in alto a destra."+
-	"Per uscire: tieni il mouse nell’angolo in alto a destra dello schermo per 3 secondi, oppure digita quitpiano sulla tastiera."+
-	"Per uscire: digita quitpiano sulla tastiera."+
-	"Il piano ha bisogno del permesso Accessibilità per prendere la tastiera. Apri l’impostazione e attiva Mash Piano; questa riga diventerà verde da sola."+
-	"Il piano può prendere tutta la tastiera."+
-	"Apri le impostazioni Accessibilità"+
-	"Caricamento del piano…"+
-	"Volume"+
-	"I tasti del volume sono bloccati mentre il bambino suona, quindi regolalo prima qui."+
-	"Prova"+
-	"Il volume di questa uscita non si può leggere, come con HDMI e alcuni altoparlanti. Controlla che non sia troppo alto."+
-	"Inizia a suonare (schermo intero, tastiera bloccata)"+
-	"Un’altra app ha attivato l’inserimento sicuro da tastiera, come quello di Terminale o un campo password, e così nessuna app può bloccare la tastiera. Disattivalo o riavvia il computer, poi ricomincia."+
-	"Impossibile bloccare la tastiera. Controlla che Mash Piano sia attivo in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità; dopo un aggiornamento, rimuovi la vecchia voce (−) e aggiungila di nuovo."+
-	"Non è stato possibile bloccare la tastiera. Chiudi Mash Piano e riaprilo; se ancora non funziona, riavvia il computer."+
-	"Nessuna app può bloccare Ctrl+Alt+Canc; Win+L è bloccato mentre il bambino suona."+
-	"Genitori: tenete premuto l’angolo in alto a destra per 3 secondi per uscire"+
-	"Ogni tocco, o ogni tasto di una tastiera collegata, suona una dolce nota di pianoforte, tutte in una scala che suona sempre bene."+
-	"Per tenere il bambino nel piano, attiva Accesso Guidato: Impostazioni › Accessibilità › Accesso Guidato, poi premi tre volte il tasto laterale mentre il piano suona."+
-	"Per tenere il bambino nel piano, bloccalo sullo schermo: Impostazioni › Sicurezza › Blocco app su schermo, poi blocca Mash Piano dalle app recenti."+
-	"Inizia a suonare"+
-	"Note"+
-	"Cinque note"+
-	"Do re mi sol la. Suona sempre bene."+
-	"Sette note"+
-	"I tasti bianchi, do re mi fa sol la si."+
-	"Tutte e dodici"+
-	"Tasti bianchi e neri, ogni nota."+
-	"Fuochi d’artificio"+
-	"Un’esplosione di colori per ogni nota. Non serve se il bambino non vede lo schermo."+
-	"Nomi delle note sui tasti"+
-	"Mostra C D E F G A B su ogni tasto, per imparare le note insieme."+
-	"Blocca anche mouse e trackpad"+
-	"Consigliato sui portatili. Poi esci digitando quitpiano."+
-	"Tastiera collegata"+
-	"Il bambino suona la tastiera, ogni tasto una nota, come su un computer."+
-	"Nessuna tastiera"+
-	"Il bambino tocca i grandi tasti colorati sullo schermo. Collega una tastiera per suonare con quella."+
-	"Mash Piano è gratis anche per Mac e Windows, dove il bambino suona una vera tastiera del computer e tutta la tastiera è bloccata."+
-	"Scarica per Mac e Windows",
-	[]uint16{
-		10,
-		10,
-		298,
-		126,
-		44,
-		154,
-		41,
-		35,
-		24,
-		6,
-		84,
-		5,
-		119,
-		52,
-		206,
-		216,
-		119,
-		83,
-		77,
-		129,
-		170,
-		151,
-		16,
-		4,
-		11,
-		35,
-		10,
-		39,
-		14,
-		32,
-		20,
-		85,
-		25,
-		65,
-		29,
-		56,
-		18,
-		71,
-		16,
-		100,
-		131,
-		25,
-	})
+// textsIt are the messages without arguments in it, one a line.
+var textsIt = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Una volta avviato, il piano riempie lo schermo e prende tutta la tastiera. Qualunque tasto il bambino prema suona una dolce nota di pianoforte, e niente chiude l’app, cambia applicazione o apre scorciatoie di sistema. Ogni tasto ha la sua nota, grave in basso a sinistra e acuta in alto a destra.
+Per uscire: tieni il mouse nell’angolo in alto a destra dello schermo per 3 secondi, oppure digita quitpiano sulla tastiera.
+Per uscire: digita quitpiano sulla tastiera.
+Il piano ha bisogno del permesso Accessibilità per prendere la tastiera. Apri l’impostazione e attiva Mash Piano; questa riga diventerà verde da sola.
+Il piano può prendere tutta la tastiera.
+Apri le impostazioni Accessibilità
+Caricamento del piano…
+Volume
+I tasti del volume sono bloccati mentre il bambino suona, quindi regolalo prima qui.
+Prova
+Il volume di questa uscita non si può leggere, come con HDMI e alcuni altoparlanti. Controlla che non sia troppo alto.
+Inizia a suonare (schermo intero, tastiera bloccata)
+Un’altra app ha attivato l’inserimento sicuro da tastiera, come quello di Terminale o un campo password, e così nessuna app può bloccare la tastiera. Disattivalo o riavvia il computer, poi ricomincia.
+Impossibile bloccare la tastiera. Controlla che Mash Piano sia attivo in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità; dopo un aggiornamento, rimuovi la vecchia voce (−) e aggiungila di nuovo.
+Non è stato possibile bloccare la tastiera. Chiudi Mash Piano e riaprilo; se ancora non funziona, riavvia il computer.
+Nessuna app può bloccare Ctrl+Alt+Canc; Win+L è bloccato mentre il bambino suona.
+Genitori: tenete premuto l’angolo in alto a destra per 3 secondi per uscire
+Ogni tocco, o ogni tasto di una tastiera collegata, suona una dolce nota di pianoforte, tutte in una scala che suona sempre bene.
+Per tenere il bambino nel piano, attiva Accesso Guidato: Impostazioni › Accessibilità › Accesso Guidato, poi premi tre volte il tasto laterale mentre il piano suona.
+Per tenere il bambino nel piano, bloccalo sullo schermo: Impostazioni › Sicurezza › Blocco app su schermo, poi blocca Mash Piano dalle app recenti.
+Inizia a suonare
+Note
+Cinque note
+Do re mi sol la. Suona sempre bene.
+Sette note
+I tasti bianchi, do re mi fa sol la si.
+Tutte e dodici
+Tasti bianchi e neri, ogni nota.
+Fuochi d’artificio
+Un’esplosione di colori per ogni nota. Non serve se il bambino non vede lo schermo.
+Nomi delle note sui tasti
+Mostra C D E F G A B su ogni tasto, per imparare le note insieme.
+Blocca anche mouse e trackpad
+Consigliato sui portatili. Poi esci digitando quitpiano.
+Tastiera collegata
+Il bambino suona la tastiera, ogni tasto una nota, come su un computer.
+Nessuna tastiera
+Il bambino tocca i grandi tasti colorati sullo schermo. Collega una tastiera per suonare con quella.
+Mash Piano è gratis anche per Mac e Windows, dove il bambino suona una vera tastiera del computer e tutta la tastiera è bloccata.
+Scarica per Mac e Windows
+`)
 
-// textsJa are the messages without arguments in ja.
-var textsJa = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"始めると画面いっぱいに広がり、キーボード全体を引き受けます。赤ちゃんがどこを押してもやさしいピアノの音が鳴るだけで、終了やアプリの切り替え、システムのショートカットは起きません。キーごとに音があり、左下がいちばん低く、右上がいちばん高い音です。"+
-	"終了するには：画面の右上隅でマウスを 3 秒押し続けるか、キーボードで quitpiano と入力します。"+
-	"終了するには：キーボードで quitpiano と入力します。"+
-	"キーボードを引き受けるには「アクセシビリティ」の許可が必要です。設定を開いて Mash Piano をオンにしてください。オンになるとこの行は自動で緑になります。"+
-	"キーボード全体を引き受けられます。"+
-	"「アクセシビリティ」設定を開く"+
-	"ピアノを読み込み中…"+
-	"音量"+
-	"赤ちゃんが遊んでいる間はキーボードの音量キーがロックされるので、先にここで調整してください。"+
-	"試し弾き"+
-	"この出力（HDMI や一部のスピーカーなど）の音量は読み取れません。大きすぎないか確認してください。"+
-	"演奏を始める（全画面・キーボードをロック）"+
-	"別のアプリが「セキュアキーボード入力」をオンにしています（ターミナルのセキュアキーボード入力やパスワード欄など）。この間はどのアプリもキーボードをロックできません。オフにするかコンピュータを再起動してから、もう一度始めてください。"+
-	"キーボードをロックできませんでした。システム設定 › プライバシーとセキュリティ › アクセシビリティ で Mash Piano がオンになっているか確認してください。アップデート後は古い項目を削除（−）してから追加し直してください。"+
-	"キーボードをロックできませんでした。Mash Piano を閉じてもう一度開いてください。それでもうまくいかない場合は、コンピュータを再起動してください。"+
-	"Ctrl+Alt+Del はどのアプリも止められません。Win+L は遊んでいる間ブロックされます。"+
-	"保護者の方：右上隅を 3 秒押すと終了"+
-	"画面をタップしても、つないだキーボードのキーを押しても、やさしいピアノの音が鳴ります。音はすべて同じ音階なので、いつもきれいに響きます。"+
-	"赤ちゃんがアプリから出ないようにするには「アクセスガイド」をオンに：設定 › アクセシビリティ › アクセスガイド。ピアノが鳴っている間にサイドボタンをトリプルクリックします。"+
-	"赤ちゃんがアプリから出ないようにするには固定します：設定 › セキュリティ › アプリ固定。その後、最近使ったアプリから Mash Piano を固定します。"+
-	"演奏を始める"+
-	"音"+
-	"5つの音"+
-	"ド・レ・ミ・ソ・ラ。いつでもきれいに響きます。"+
-	"7つの音"+
-	"白鍵の ド・レ・ミ・ファ・ソ・ラ・シ。"+
-	"12の音すべて"+
-	"白鍵も黒鍵も、すべての音。"+
-	"花火"+
-	"音ごとにカラフルな花火。赤ちゃんが画面を見られないなら不要です。"+
-	"鍵盤に音名を表示"+
-	"鍵盤に C D E F G A B を表示します。いっしょに音を覚えるときに。"+
-	"マウスとトラックパッドもロック"+
-	"ノートパソコンにおすすめ。終了は quitpiano の入力で。"+
-	"キーボード接続中"+
-	"コンピュータと同じように、赤ちゃんがキーボードを弾きます。キーごとに音があります。"+
-	"キーボードなし"+
-	"赤ちゃんは画面の大きなカラフルな鍵盤をタップします。キーボードをつなぐとそちらで弾けます。"+
-	"Mash Piano は Mac と Windows でも無料です。本物のキーボードで遊べて、キーボード全体がロックされます。"+
-	"Mac・Windows 版をダウンロード",
-	[]uint16{
-		10,
-		10,
-		366,
-		131,
-		71,
-		219,
-		51,
-		45,
-		30,
-		6,
-		138,
-		12,
-		140,
-		63,
-		345,
-		317,
-		209,
-		112,
-		51,
-		204,
-		256,
-		205,
-		18,
-		3,
-		10,
-		69,
-		10,
-		55,
-		17,
-		39,
-		6,
-		96,
-		24,
-		87,
-		45,
-		74,
-		24,
-		123,
-		21,
-		135,
-		139,
-		38,
-	})
+// textsJa are the messages without arguments in ja, one a line.
+var textsJa = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+始めると画面いっぱいに広がり、キーボード全体を引き受けます。赤ちゃんがどこを押してもやさしいピアノの音が鳴るだけで、終了やアプリの切り替え、システムのショートカットは起きません。キーごとに音があり、左下がいちばん低く、右上がいちばん高い音です。
+終了するには：画面の右上隅でマウスを 3 秒押し続けるか、キーボードで quitpiano と入力します。
+終了するには：キーボードで quitpiano と入力します。
+キーボードを引き受けるには「アクセシビリティ」の許可が必要です。設定を開いて Mash Piano をオンにしてください。オンになるとこの行は自動で緑になります。
+キーボード全体を引き受けられます。
+「アクセシビリティ」設定を開く
+ピアノを読み込み中…
+音量
+赤ちゃんが遊んでいる間はキーボードの音量キーがロックされるので、先にここで調整してください。
+試し弾き
+この出力（HDMI や一部のスピーカーなど）の音量は読み取れません。大きすぎないか確認してください。
+演奏を始める（全画面・キーボードをロック）
+別のアプリが「セキュアキーボード入力」をオンにしています（ターミナルのセキュアキーボード入力やパスワード欄など）。この間はどのアプリもキーボードをロックできません。オフにするかコンピュータを再起動してから、もう一度始めてください。
+キーボードをロックできませんでした。システム設定 › プライバシーとセキュリティ › アクセシビリティ で Mash Piano がオンになっているか確認してください。アップデート後は古い項目を削除（−）してから追加し直してください。
+キーボードをロックできませんでした。Mash Piano を閉じてもう一度開いてください。それでもうまくいかない場合は、コンピュータを再起動してください。
+Ctrl+Alt+Del はどのアプリも止められません。Win+L は遊んでいる間ブロックされます。
+保護者の方：右上隅を 3 秒押すと終了
+画面をタップしても、つないだキーボードのキーを押しても、やさしいピアノの音が鳴ります。音はすべて同じ音階なので、いつもきれいに響きます。
+赤ちゃんがアプリから出ないようにするには「アクセスガイド」をオンに：設定 › アクセシビリティ › アクセスガイド。ピアノが鳴っている間にサイドボタンをトリプルクリックします。
+赤ちゃんがアプリから出ないようにするには固定します：設定 › セキュリティ › アプリ固定。その後、最近使ったアプリから Mash Piano を固定します。
+演奏を始める
+音
+5つの音
+ド・レ・ミ・ソ・ラ。いつでもきれいに響きます。
+7つの音
+白鍵の ド・レ・ミ・ファ・ソ・ラ・シ。
+12の音すべて
+白鍵も黒鍵も、すべての音。
+花火
+音ごとにカラフルな花火。赤ちゃんが画面を見られないなら不要です。
+鍵盤に音名を表示
+鍵盤に C D E F G A B を表示します。いっしょに音を覚えるときに。
+マウスとトラックパッドもロック
+ノートパソコンにおすすめ。終了は quitpiano の入力で。
+キーボード接続中
+コンピュータと同じように、赤ちゃんがキーボードを弾きます。キーごとに音があります。
+キーボードなし
+赤ちゃんは画面の大きなカラフルな鍵盤をタップします。キーボードをつなぐとそちらで弾けます。
+Mash Piano は Mac と Windows でも無料です。本物のキーボードで遊べて、キーボード全体がロックされます。
+Mac・Windows 版をダウンロード
+`)
 
-// textsKo are the messages without arguments in ko.
-var textsKo = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"시작하면 피아노가 화면을 가득 채우고 키보드 전체를 맡습니다. 아기가 무엇을 눌러도 부드러운 피아노 소리만 나고, 종료되거나 앱이 바뀌거나 시스템 단축키가 열리지 않습니다. 키마다 음이 있어 왼쪽 아래가 가장 낮고 오른쪽 위가 가장 높습니다."+
-	"끝내려면: 화면 오른쪽 위 모서리에서 마우스를 3초간 누르고 있거나, 키보드로 quitpiano를 입력하세요."+
-	"끝내려면: 키보드로 quitpiano를 입력하세요."+
-	"키보드를 맡으려면 '손쉬운 사용' 권한이 필요합니다. 설정을 열고 Mash Piano를 켜세요. 켜면 이 줄이 저절로 초록색으로 바뀝니다."+
-	"키보드 전체를 맡을 수 있습니다."+
-	"'손쉬운 사용' 설정 열기"+
-	"피아노 불러오는 중…"+
-	"음량"+
-	"아기가 노는 동안 키보드의 음량 키가 잠기니 여기서 먼저 맞춰 두세요."+
-	"들어보기"+
-	"이 출력 장치(HDMI, 일부 스피커 등)의 음량은 읽을 수 없습니다. 너무 크지 않은지 확인하세요."+
-	"연주 시작 (전체 화면, 키보드 잠금)"+
-	"다른 앱이 '보안 키보드 입력'을 켰습니다(터미널의 보안 키보드 입력, 암호 입력란 등). 이 상태에서는 어떤 앱도 키보드를 잠글 수 없습니다. 끄거나 컴퓨터를 재시동한 뒤 다시 시작하세요."+
-	"키보드를 잠글 수 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 Mash Piano가 켜져 있는지 확인하세요. 업데이트 후에는 이전 항목을 삭제(−)하고 다시 추가하세요."+
-	"키보드를 잠글 수 없습니다. Mash Piano를 닫았다가 다시 열어 주세요. 그래도 안 되면 컴퓨터를 다시 시작해 주세요."+
-	"Ctrl+Alt+Del은 어떤 앱도 막을 수 없습니다. Win+L은 노는 동안 막힙니다."+
-	"부모님: 오른쪽 위 모서리를 3초간 누르면 종료"+
-	"화면을 탭하거나 연결된 키보드의 키를 누를 때마다 부드러운 피아노 음이 납니다. 모두 같은 음계라 언제나 잘 어울립니다."+
-	"아기가 피아노에서 나가지 않게 하려면 '사용법 유도'를 켜세요: 설정 › 손쉬운 사용 › 사용법 유도. 그런 다음 피아노가 연주되는 동안 측면 버튼을 세 번 누르세요."+
-	"아기가 피아노에서 나가지 않게 하려면 앱을 고정하세요: 설정 › 보안 › 앱 고정. 그런 다음 최근 앱에서 Mash Piano를 고정하세요."+
-	"연주 시작"+
-	"음"+
-	"다섯 음"+
-	"도 레 미 솔 라. 언제나 듣기 좋아요."+
-	"일곱 음"+
-	"흰 건반의 도 레 미 파 솔 라 시."+
-	"열두 음 모두"+
-	"흰 건반과 검은 건반, 모든 음."+
-	"불꽃놀이"+
-	"음마다 알록달록한 불꽃. 아기가 화면을 볼 수 없다면 필요 없습니다."+
-	"건반에 음 이름 표시"+
-	"건반마다 C D E F G A B를 보여 줘요. 함께 음을 익힐 때 켜세요."+
-	"마우스와 트랙패드도 잠그기"+
-	"노트북에 권장. 끝내려면 quitpiano를 입력하세요."+
-	"키보드 연결됨"+
-	"컴퓨터에서처럼 아기가 키보드를 칩니다. 키마다 음이 하나씩 있습니다."+
-	"키보드 없음"+
-	"아기가 화면의 크고 알록달록한 건반을 탭합니다. 키보드를 연결하면 키보드로 연주합니다."+
-	"Mash Piano는 Mac과 Windows에서도 무료입니다. 아기가 진짜 컴퓨터 키보드를 치고, 키보드 전체가 잠깁니다."+
-	"Mac 및 Windows용 다운로드",
-	[]uint16{
-		10,
-		10,
-		333,
-		135,
-		56,
-		171,
-		44,
-		32,
-		29,
-		6,
-		95,
-		12,
-		124,
-		47,
-		252,
-		246,
-		151,
-		91,
-		62,
-		165,
-		221,
-		172,
-		13,
-		3,
-		10,
-		48,
-		10,
-		42,
-		17,
-		40,
-		12,
-		92,
-		27,
-		80,
-		38,
-		63,
-		19,
-		96,
-		16,
-		122,
-		136,
-		31,
-	})
+// textsKo are the messages without arguments in ko, one a line.
+var textsKo = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+시작하면 피아노가 화면을 가득 채우고 키보드 전체를 맡습니다. 아기가 무엇을 눌러도 부드러운 피아노 소리만 나고, 종료되거나 앱이 바뀌거나 시스템 단축키가 열리지 않습니다. 키마다 음이 있어 왼쪽 아래가 가장 낮고 오른쪽 위가 가장 높습니다.
+끝내려면: 화면 오른쪽 위 모서리에서 마우스를 3초간 누르고 있거나, 키보드로 quitpiano를 입력하세요.
+끝내려면: 키보드로 quitpiano를 입력하세요.
+키보드를 맡으려면 '손쉬운 사용' 권한이 필요합니다. 설정을 열고 Mash Piano를 켜세요. 켜면 이 줄이 저절로 초록색으로 바뀝니다.
+키보드 전체를 맡을 수 있습니다.
+'손쉬운 사용' 설정 열기
+피아노 불러오는 중…
+음량
+아기가 노는 동안 키보드의 음량 키가 잠기니 여기서 먼저 맞춰 두세요.
+들어보기
+이 출력 장치(HDMI, 일부 스피커 등)의 음량은 읽을 수 없습니다. 너무 크지 않은지 확인하세요.
+연주 시작 (전체 화면, 키보드 잠금)
+다른 앱이 '보안 키보드 입력'을 켰습니다(터미널의 보안 키보드 입력, 암호 입력란 등). 이 상태에서는 어떤 앱도 키보드를 잠글 수 없습니다. 끄거나 컴퓨터를 재시동한 뒤 다시 시작하세요.
+키보드를 잠글 수 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 Mash Piano가 켜져 있는지 확인하세요. 업데이트 후에는 이전 항목을 삭제(−)하고 다시 추가하세요.
+키보드를 잠글 수 없습니다. Mash Piano를 닫았다가 다시 열어 주세요. 그래도 안 되면 컴퓨터를 다시 시작해 주세요.
+Ctrl+Alt+Del은 어떤 앱도 막을 수 없습니다. Win+L은 노는 동안 막힙니다.
+부모님: 오른쪽 위 모서리를 3초간 누르면 종료
+화면을 탭하거나 연결된 키보드의 키를 누를 때마다 부드러운 피아노 음이 납니다. 모두 같은 음계라 언제나 잘 어울립니다.
+아기가 피아노에서 나가지 않게 하려면 '사용법 유도'를 켜세요: 설정 › 손쉬운 사용 › 사용법 유도. 그런 다음 피아노가 연주되는 동안 측면 버튼을 세 번 누르세요.
+아기가 피아노에서 나가지 않게 하려면 앱을 고정하세요: 설정 › 보안 › 앱 고정. 그런 다음 최근 앱에서 Mash Piano를 고정하세요.
+연주 시작
+음
+다섯 음
+도 레 미 솔 라. 언제나 듣기 좋아요.
+일곱 음
+흰 건반의 도 레 미 파 솔 라 시.
+열두 음 모두
+흰 건반과 검은 건반, 모든 음.
+불꽃놀이
+음마다 알록달록한 불꽃. 아기가 화면을 볼 수 없다면 필요 없습니다.
+건반에 음 이름 표시
+건반마다 C D E F G A B를 보여 줘요. 함께 음을 익힐 때 켜세요.
+마우스와 트랙패드도 잠그기
+노트북에 권장. 끝내려면 quitpiano를 입력하세요.
+키보드 연결됨
+컴퓨터에서처럼 아기가 키보드를 칩니다. 키마다 음이 하나씩 있습니다.
+키보드 없음
+아기가 화면의 크고 알록달록한 건반을 탭합니다. 키보드를 연결하면 키보드로 연주합니다.
+Mash Piano는 Mac과 Windows에서도 무료입니다. 아기가 진짜 컴퓨터 키보드를 치고, 키보드 전체가 잠깁니다.
+Mac 및 Windows용 다운로드
+`)
 
-// textsNb are the messages without arguments in nb.
-var textsNb = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Når pianoet starter, fyller det skjermen og tar over hele tastaturet. Uansett hva babyen trykker på, spilles en myk pianotone, og ingenting avslutter appen, bytter program eller åpner systemsnarveier. Hver tast har sin egen tone, dyp nederst til venstre og lys øverst til høyre."+
-	"Slik stopper du: hold musen i skjermens øvre høyre hjørne i 3 sekunder, eller skriv quitpiano på tastaturet."+
-	"Slik stopper du: skriv quitpiano på tastaturet."+
-	"Pianoet trenger tillatelsen Tilgjengelighet for å ta over tastaturet. Åpne innstillingen og slå på Mash Piano; denne linjen blir grønn av seg selv."+
-	"Pianoet kan ta over hele tastaturet."+
-	"Åpne innstillinger for Tilgjengelighet"+
-	"Laster inn pianoet …"+
-	"Volum"+
-	"Volumtastene på tastaturet er låst mens babyen spiller, så still inn volumet her først."+
-	"Prøv"+
-	"Volumet til denne utgangen kan ikke leses, som med HDMI og noen høyttalere. Sjekk at det ikke er for høyt."+
-	"Begynn å spille (fullskjerm, tastatur låst)"+
-	"En annen app har slått på sikker tastaturinndata, for eksempel Terminals eller et passordfelt, og da kan ingen app låse tastaturet. Slå det av, eller start datamaskinen på nytt, og begynn så igjen."+
-	"Tastaturet kunne ikke låses. Sjekk at Mash Piano er slått på under Systeminnstillinger › Personvern og sikkerhet › Tilgjengelighet; etter en oppdatering fjerner du den gamle oppføringen (−) og legger den til igjen."+
-	"Tastaturet kunne ikke låses. Lukk Mash Piano og åpne det igjen; hvis det fortsatt ikke virker, start datamaskinen på nytt."+
-	"Ctrl+Alt+Del kan ingen app blokkere; Win+L er blokkert mens babyen spiller."+
-	"Foreldre: hold øvre høyre hjørne i 3 sekunder for å stoppe"+
-	"Hvert trykk, eller hver tast på et tilkoblet tastatur, spiller en myk pianotone, alle i en skala som alltid høres fin ut sammen."+
-	"For å holde babyen i pianoet slår du på Veiledet tilgang: Innstillinger › Tilgjengelighet › Veiledet tilgang, og trykker så tre ganger på sideknappen mens pianoet spiller."+
-	"For å holde babyen i pianoet fester du det: Innstillinger › Sikkerhet › Festing av apper, og fester så Mash Piano fra nylige apper."+
-	"Begynn å spille"+
-	"Toner"+
-	"Fem toner"+
-	"Do re mi sol la. Høres alltid fint ut."+
-	"Sju toner"+
-	"De hvite tangentene, do re mi fa sol la si."+
-	"Alle tolv"+
-	"Hvite og svarte tangenter, hver eneste tone."+
-	"Fyrverkeri"+
-	"Et fargerikt smell for hver tone. Ikke nødvendig hvis babyen ikke ser skjermen."+
-	"Notenavn på tangentene"+
-	"Viser C D E F G A B på hver tangent, så dere kan lære tonene sammen."+
-	"Lås også mus og styreflate"+
-	"Anbefales på bærbare. Stopp da ved å skrive quitpiano."+
-	"Tastatur tilkoblet"+
-	"Babyen spiller på tastaturet, en tone per tast, som på en datamaskin."+
-	"Ingen tastatur"+
-	"Babyen trykker på de store fargede tangentene på skjermen. Koble til et tastatur for å spille på det."+
-	"Mash Piano er også gratis for Mac og Windows, der babyen spiller på et ekte datatastatur og hele tastaturet er låst."+
-	"Last ned for Mac og Windows",
-	[]uint16{
-		10,
-		10,
-		283,
-		112,
-		48,
-		152,
-		36,
-		39,
-		22,
-		5,
-		91,
-		5,
-		108,
-		45,
-		203,
-		224,
-		125,
-		75,
-		62,
-		130,
-		180,
-		137,
-		16,
-		5,
-		9,
-		39,
-		9,
-		43,
-		9,
-		44,
-		10,
-		80,
-		23,
-		71,
-		28,
-		57,
-		18,
-		71,
-		14,
-		105,
-		119,
-		27,
-	})
+// textsNb are the messages without arguments in nb, one a line.
+var textsNb = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Når pianoet starter, fyller det skjermen og tar over hele tastaturet. Uansett hva babyen trykker på, spilles en myk pianotone, og ingenting avslutter appen, bytter program eller åpner systemsnarveier. Hver tast har sin egen tone, dyp nederst til venstre og lys øverst til høyre.
+Slik stopper du: hold musen i skjermens øvre høyre hjørne i 3 sekunder, eller skriv quitpiano på tastaturet.
+Slik stopper du: skriv quitpiano på tastaturet.
+Pianoet trenger tillatelsen Tilgjengelighet for å ta over tastaturet. Åpne innstillingen og slå på Mash Piano; denne linjen blir grønn av seg selv.
+Pianoet kan ta over hele tastaturet.
+Åpne innstillinger for Tilgjengelighet
+Laster inn pianoet …
+Volum
+Volumtastene på tastaturet er låst mens babyen spiller, så still inn volumet her først.
+Prøv
+Volumet til denne utgangen kan ikke leses, som med HDMI og noen høyttalere. Sjekk at det ikke er for høyt.
+Begynn å spille (fullskjerm, tastatur låst)
+En annen app har slått på sikker tastaturinndata, for eksempel Terminals eller et passordfelt, og da kan ingen app låse tastaturet. Slå det av, eller start datamaskinen på nytt, og begynn så igjen.
+Tastaturet kunne ikke låses. Sjekk at Mash Piano er slått på under Systeminnstillinger › Personvern og sikkerhet › Tilgjengelighet; etter en oppdatering fjerner du den gamle oppføringen (−) og legger den til igjen.
+Tastaturet kunne ikke låses. Lukk Mash Piano og åpne det igjen; hvis det fortsatt ikke virker, start datamaskinen på nytt.
+Ctrl+Alt+Del kan ingen app blokkere; Win+L er blokkert mens babyen spiller.
+Foreldre: hold øvre høyre hjørne i 3 sekunder for å stoppe
+Hvert trykk, eller hver tast på et tilkoblet tastatur, spiller en myk pianotone, alle i en skala som alltid høres fin ut sammen.
+For å holde babyen i pianoet slår du på Veiledet tilgang: Innstillinger › Tilgjengelighet › Veiledet tilgang, og trykker så tre ganger på sideknappen mens pianoet spiller.
+For å holde babyen i pianoet fester du det: Innstillinger › Sikkerhet › Festing av apper, og fester så Mash Piano fra nylige apper.
+Begynn å spille
+Toner
+Fem toner
+Do re mi sol la. Høres alltid fint ut.
+Sju toner
+De hvite tangentene, do re mi fa sol la si.
+Alle tolv
+Hvite og svarte tangenter, hver eneste tone.
+Fyrverkeri
+Et fargerikt smell for hver tone. Ikke nødvendig hvis babyen ikke ser skjermen.
+Notenavn på tangentene
+Viser C D E F G A B på hver tangent, så dere kan lære tonene sammen.
+Lås også mus og styreflate
+Anbefales på bærbare. Stopp da ved å skrive quitpiano.
+Tastatur tilkoblet
+Babyen spiller på tastaturet, en tone per tast, som på en datamaskin.
+Ingen tastatur
+Babyen trykker på de store fargede tangentene på skjermen. Koble til et tastatur for å spille på det.
+Mash Piano er også gratis for Mac og Windows, der babyen spiller på et ekte datatastatur og hele tastaturet er låst.
+Last ned for Mac og Windows
+`)
 
-// textsNl are the messages without arguments in nl.
-var textsNl = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Na het starten vult de piano het scherm en neemt hij het hele toetsenbord over. Welke toets de baby ook indrukt, er klinkt een zachte pianotoon, en niets sluit de app, wisselt van programma of opent systeemsneltoetsen. Elke toets heeft zijn eigen toon: laag linksonder en hoog rechtsboven."+
-	"Stoppen: houd de muis 3 seconden in de rechterbovenhoek van het scherm, of typ quitpiano op het toetsenbord."+
-	"Stoppen: typ quitpiano op het toetsenbord."+
-	"De piano heeft de toestemming voor Toegankelijkheid nodig om het toetsenbord over te nemen. Open de instelling en zet Mash Piano aan; deze regel wordt vanzelf groen."+
-	"De piano mag het hele toetsenbord overnemen."+
-	"Open instellingen voor Toegankelijkheid"+
-	"Piano laden…"+
-	"Volume"+
-	"De volumetoetsen zijn vergrendeld terwijl de baby speelt, dus stel het hier eerst in."+
-	"Probeer"+
-	"Het volume van deze uitvoer is niet te lezen, zoals bij HDMI en sommige luidsprekers. Controleer dat het niet te hard staat."+
-	"Begin met spelen (volledig scherm, toetsenbord vergrendeld)"+
-	"Een andere app heeft beveiligde toetsenbordinvoer aangezet, zoals die van Terminal of een wachtwoordveld, en dan kan geen app het toetsenbord vergrendelen. Zet het uit of herstart de computer en begin opnieuw."+
-	"Het toetsenbord kon niet worden vergrendeld. Controleer dat Mash Piano aanstaat in Systeeminstellingen › Privacy en beveiliging › Toegankelijkheid; verwijder na een update het oude item (−) en voeg het opnieuw toe."+
-	"Het toetsenbord kon niet worden vergrendeld. Sluit Mash Piano en open het opnieuw; lukt het dan nog niet, start de computer opnieuw op."+
-	"Ctrl+Alt+Del kan geen enkele app blokkeren; Win+L is geblokkeerd terwijl de baby speelt."+
-	"Ouders: houd de rechterbovenhoek 3 seconden vast om te stoppen"+
-	"Elke tik, of elke toets op een aangesloten toetsenbord, speelt een zachte pianotoon, allemaal in een toonladder die altijd mooi samen klinkt."+
-	"Om de baby in de piano te houden, zet je Begeleide toegang aan: Instellingen › Toegankelijkheid › Begeleide toegang, en druk dan drie keer op de zijknop terwijl de piano speelt."+
-	"Om de baby in de piano te houden, zet je hem vast: Instellingen › Beveiliging › App vastzetten, en zet Mash Piano vast vanuit de recente apps."+
-	"Begin met spelen"+
-	"Tonen"+
-	"Vijf tonen"+
-	"Do re mi sol la. Klinkt altijd lief."+
-	"Zeven tonen"+
-	"De witte toetsen, do re mi fa sol la si."+
-	"Alle twaalf"+
-	"Witte en zwarte toetsen, elke toon."+
-	"Vuurwerk"+
-	"Een kleurige knal bij elke toon. Niet nodig als de baby het scherm niet ziet."+
-	"Nootnamen op de toetsen"+
-	"Toont C D E F G A B op elke toets, om samen de noten te leren."+
-	"Ook muis en trackpad vergrendelen"+
-	"Aanbevolen op laptops. Stop dan door quitpiano te typen."+
-	"Toetsenbord verbonden"+
-	"De baby speelt op het toetsenbord, elke toets een toon, zoals op een computer."+
-	"Geen toetsenbord"+
-	"De baby tikt op de grote gekleurde toetsen op het scherm. Sluit een toetsenbord aan om daarop te spelen."+
-	"Mash Piano is ook gratis voor Mac en Windows, waar de baby op een echt computertoetsenbord speelt en het hele toetsenbord vergrendeld is."+
-	"Download voor Mac en Windows",
-	[]uint16{
-		10,
-		10,
-		289,
-		108,
-		42,
-		165,
-		44,
-		39,
-		14,
-		6,
-		85,
-		7,
-		124,
-		59,
-		209,
-		220,
-		135,
-		88,
-		62,
-		141,
-		181,
-		146,
-		16,
-		5,
-		10,
-		36,
-		11,
-		40,
-		11,
-		35,
-		8,
-		77,
-		23,
-		62,
-		33,
-		56,
-		21,
-		78,
-		16,
-		104,
-		137,
-		28,
-	})
+// textsNl are the messages without arguments in nl, one a line.
+var textsNl = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Na het starten vult de piano het scherm en neemt hij het hele toetsenbord over. Welke toets de baby ook indrukt, er klinkt een zachte pianotoon, en niets sluit de app, wisselt van programma of opent systeemsneltoetsen. Elke toets heeft zijn eigen toon: laag linksonder en hoog rechtsboven.
+Stoppen: houd de muis 3 seconden in de rechterbovenhoek van het scherm, of typ quitpiano op het toetsenbord.
+Stoppen: typ quitpiano op het toetsenbord.
+De piano heeft de toestemming voor Toegankelijkheid nodig om het toetsenbord over te nemen. Open de instelling en zet Mash Piano aan; deze regel wordt vanzelf groen.
+De piano mag het hele toetsenbord overnemen.
+Open instellingen voor Toegankelijkheid
+Piano laden…
+Volume
+De volumetoetsen zijn vergrendeld terwijl de baby speelt, dus stel het hier eerst in.
+Probeer
+Het volume van deze uitvoer is niet te lezen, zoals bij HDMI en sommige luidsprekers. Controleer dat het niet te hard staat.
+Begin met spelen (volledig scherm, toetsenbord vergrendeld)
+Een andere app heeft beveiligde toetsenbordinvoer aangezet, zoals die van Terminal of een wachtwoordveld, en dan kan geen app het toetsenbord vergrendelen. Zet het uit of herstart de computer en begin opnieuw.
+Het toetsenbord kon niet worden vergrendeld. Controleer dat Mash Piano aanstaat in Systeeminstellingen › Privacy en beveiliging › Toegankelijkheid; verwijder na een update het oude item (−) en voeg het opnieuw toe.
+Het toetsenbord kon niet worden vergrendeld. Sluit Mash Piano en open het opnieuw; lukt het dan nog niet, start de computer opnieuw op.
+Ctrl+Alt+Del kan geen enkele app blokkeren; Win+L is geblokkeerd terwijl de baby speelt.
+Ouders: houd de rechterbovenhoek 3 seconden vast om te stoppen
+Elke tik, of elke toets op een aangesloten toetsenbord, speelt een zachte pianotoon, allemaal in een toonladder die altijd mooi samen klinkt.
+Om de baby in de piano te houden, zet je Begeleide toegang aan: Instellingen › Toegankelijkheid › Begeleide toegang, en druk dan drie keer op de zijknop terwijl de piano speelt.
+Om de baby in de piano te houden, zet je hem vast: Instellingen › Beveiliging › App vastzetten, en zet Mash Piano vast vanuit de recente apps.
+Begin met spelen
+Tonen
+Vijf tonen
+Do re mi sol la. Klinkt altijd lief.
+Zeven tonen
+De witte toetsen, do re mi fa sol la si.
+Alle twaalf
+Witte en zwarte toetsen, elke toon.
+Vuurwerk
+Een kleurige knal bij elke toon. Niet nodig als de baby het scherm niet ziet.
+Nootnamen op de toetsen
+Toont C D E F G A B op elke toets, om samen de noten te leren.
+Ook muis en trackpad vergrendelen
+Aanbevolen op laptops. Stop dan door quitpiano te typen.
+Toetsenbord verbonden
+De baby speelt op het toetsenbord, elke toets een toon, zoals op een computer.
+Geen toetsenbord
+De baby tikt op de grote gekleurde toetsen op het scherm. Sluit een toetsenbord aan om daarop te spelen.
+Mash Piano is ook gratis voor Mac en Windows, waar de baby op een echt computertoetsenbord speelt en het hele toetsenbord vergrendeld is.
+Download voor Mac en Windows
+`)
 
-// textsPl are the messages without arguments in pl.
-var textsPl = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Po uruchomieniu pianino wypełnia ekran i przejmuje całą klawiaturę. Cokolwiek naciśnie maluch, zabrzmi łagodna nuta pianina, a nic nie zamknie aplikacji, nie przełączy programów ani nie otworzy skrótów systemowych. Każdy klawisz ma swoją nutę: niskie na dole po lewej, wysokie na górze po prawej."+
-	"Aby zakończyć: przytrzymaj mysz w prawym górnym rogu ekranu przez 3 sekundy albo wpisz na klawiaturze quitpiano."+
-	"Aby zakończyć: wpisz na klawiaturze quitpiano."+
-	"Aby przejąć klawiaturę, pianino potrzebuje uprawnienia Dostępność. Otwórz ustawienie i włącz Mash Piano; ten wiersz sam zmieni kolor na zielony."+
-	"Pianino może przejąć całą klawiaturę."+
-	"Otwórz ustawienia Dostępności"+
-	"Wczytywanie pianina…"+
-	"Głośność"+
-	"Klawisze głośności są zablokowane, gdy maluch gra, więc najpierw ustaw ją tutaj."+
-	"Wypróbuj"+
-	"Nie można odczytać głośności tego wyjścia, tak jak w przypadku HDMI i niektórych głośników. Sprawdź, czy nie jest za głośno."+
-	"Zacznij grać (pełny ekran, klawiatura zablokowana)"+
-	"Inna aplikacja włączyła bezpieczne wprowadzanie z klawiatury, np. w Terminalu lub w polu hasła, i wtedy żadna aplikacja nie może zablokować klawiatury. Wyłącz je lub uruchom ponownie komputer i zacznij od nowa."+
-	"Nie udało się zablokować klawiatury. Sprawdź, czy Mash Piano jest włączone w Ustawieniach systemowych › Prywatność i ochrona › Dostępność; po aktualizacji usuń stary wpis (−) i dodaj go ponownie."+
-	"Nie udało się zablokować klawiatury. Zamknij Mash Piano i otwórz ponownie; jeśli nadal nie działa, uruchom ponownie komputer."+
-	"Ctrl+Alt+Del nie może zablokować żadna aplikacja; Win+L jest zablokowane, gdy maluch gra."+
-	"Rodzice: przytrzymajcie prawy górny róg przez 3 sekundy, aby zakończyć"+
-	"Każde dotknięcie lub klawisz podłączonej klawiatury gra łagodną nutę pianina, a wszystkie należą do skali, która zawsze ładnie brzmi."+
-	"Aby maluch nie wyszedł z pianina, włącz Dostęp nadzorowany: Ustawienia › Dostępność › Dostęp nadzorowany, a potem trzy razy naciśnij przycisk boczny, gdy pianino gra."+
-	"Aby maluch nie wyszedł z pianina, przypnij je: Ustawienia › Bezpieczeństwo › Przypinanie aplikacji, a potem przypnij Mash Piano z ostatnich aplikacji."+
-	"Zacznij grać"+
-	"Nuty"+
-	"Pięć nut"+
-	"Do re mi sol la. Zawsze brzmi ślicznie."+
-	"Siedem nut"+
-	"Białe klawisze: do re mi fa sol la si."+
-	"Wszystkie dwanaście"+
-	"Białe i czarne klawisze, każda nuta."+
-	"Fajerwerki"+
-	"Kolorowy wybuch przy każdej nucie. Niepotrzebne, jeśli maluch nie widzi ekranu."+
-	"Nazwy nut na klawiszach"+
-	"Pokazuje C D E F G A B na każdym klawiszu, by razem uczyć się nut."+
-	"Zablokuj też mysz i gładzik"+
-	"Zalecane na laptopach. Wtedy zakończ, wpisując quitpiano."+
-	"Klawiatura podłączona"+
-	"Maluch gra na klawiaturze, każdy klawisz to nuta, jak na komputerze."+
-	"Brak klawiatury"+
-	"Maluch dotyka dużych kolorowych klawiszy na ekranie. Podłącz klawiaturę, aby grać na niej."+
-	"Mash Piano jest też darmowe na Maca i Windows: tam maluch gra na prawdziwej klawiaturze komputera, a cała klawiatura jest zablokowana."+
-	"Pobierz na Maca i Windows",
-	[]uint16{
-		10,
-		10,
-		311,
-		115,
-		48,
-		153,
-		43,
-		32,
-		22,
-		12,
-		86,
-		9,
-		137,
-		52,
-		219,
-		213,
-		131,
-		92,
-		74,
-		144,
-		179,
-		156,
-		13,
-		4,
-		10,
-		40,
-		10,
-		39,
-		20,
-		38,
-		10,
-		81,
-		23,
-		69,
-		29,
-		59,
-		23,
-		69,
-		15,
-		95,
-		136,
-		25,
-	})
+// textsPl are the messages without arguments in pl, one a line.
+var textsPl = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Po uruchomieniu pianino wypełnia ekran i przejmuje całą klawiaturę. Cokolwiek naciśnie maluch, zabrzmi łagodna nuta pianina, a nic nie zamknie aplikacji, nie przełączy programów ani nie otworzy skrótów systemowych. Każdy klawisz ma swoją nutę: niskie na dole po lewej, wysokie na górze po prawej.
+Aby zakończyć: przytrzymaj mysz w prawym górnym rogu ekranu przez 3 sekundy albo wpisz na klawiaturze quitpiano.
+Aby zakończyć: wpisz na klawiaturze quitpiano.
+Aby przejąć klawiaturę, pianino potrzebuje uprawnienia Dostępność. Otwórz ustawienie i włącz Mash Piano; ten wiersz sam zmieni kolor na zielony.
+Pianino może przejąć całą klawiaturę.
+Otwórz ustawienia Dostępności
+Wczytywanie pianina…
+Głośność
+Klawisze głośności są zablokowane, gdy maluch gra, więc najpierw ustaw ją tutaj.
+Wypróbuj
+Nie można odczytać głośności tego wyjścia, tak jak w przypadku HDMI i niektórych głośników. Sprawdź, czy nie jest za głośno.
+Zacznij grać (pełny ekran, klawiatura zablokowana)
+Inna aplikacja włączyła bezpieczne wprowadzanie z klawiatury, np. w Terminalu lub w polu hasła, i wtedy żadna aplikacja nie może zablokować klawiatury. Wyłącz je lub uruchom ponownie komputer i zacznij od nowa.
+Nie udało się zablokować klawiatury. Sprawdź, czy Mash Piano jest włączone w Ustawieniach systemowych › Prywatność i ochrona › Dostępność; po aktualizacji usuń stary wpis (−) i dodaj go ponownie.
+Nie udało się zablokować klawiatury. Zamknij Mash Piano i otwórz ponownie; jeśli nadal nie działa, uruchom ponownie komputer.
+Ctrl+Alt+Del nie może zablokować żadna aplikacja; Win+L jest zablokowane, gdy maluch gra.
+Rodzice: przytrzymajcie prawy górny róg przez 3 sekundy, aby zakończyć
+Każde dotknięcie lub klawisz podłączonej klawiatury gra łagodną nutę pianina, a wszystkie należą do skali, która zawsze ładnie brzmi.
+Aby maluch nie wyszedł z pianina, włącz Dostęp nadzorowany: Ustawienia › Dostępność › Dostęp nadzorowany, a potem trzy razy naciśnij przycisk boczny, gdy pianino gra.
+Aby maluch nie wyszedł z pianina, przypnij je: Ustawienia › Bezpieczeństwo › Przypinanie aplikacji, a potem przypnij Mash Piano z ostatnich aplikacji.
+Zacznij grać
+Nuty
+Pięć nut
+Do re mi sol la. Zawsze brzmi ślicznie.
+Siedem nut
+Białe klawisze: do re mi fa sol la si.
+Wszystkie dwanaście
+Białe i czarne klawisze, każda nuta.
+Fajerwerki
+Kolorowy wybuch przy każdej nucie. Niepotrzebne, jeśli maluch nie widzi ekranu.
+Nazwy nut na klawiszach
+Pokazuje C D E F G A B na każdym klawiszu, by razem uczyć się nut.
+Zablokuj też mysz i gładzik
+Zalecane na laptopach. Wtedy zakończ, wpisując quitpiano.
+Klawiatura podłączona
+Maluch gra na klawiaturze, każdy klawisz to nuta, jak na komputerze.
+Brak klawiatury
+Maluch dotyka dużych kolorowych klawiszy na ekranie. Podłącz klawiaturę, aby grać na niej.
+Mash Piano jest też darmowe na Maca i Windows: tam maluch gra na prawdziwej klawiaturze komputera, a cała klawiatura jest zablokowana.
+Pobierz na Maca i Windows
+`)
 
-// textsPtBR are the messages without arguments in pt-BR.
-var textsPtBR = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Ao começar, o piano ocupa a tela inteira e assume todo o teclado. Qualquer tecla que o bebê aperte toca uma nota suave de piano, e nada fecha o app, troca de aplicativo ou abre atalhos do sistema. Cada tecla tem sua nota: grave embaixo à esquerda e aguda em cima à direita."+
-	"Para sair: segure o mouse no canto superior direito da tela por 3 segundos ou digite quitpiano no teclado."+
-	"Para sair: digite quitpiano no teclado."+
-	"O piano precisa da permissão de Acessibilidade para assumir o teclado. Abra o ajuste e ative o Mash Piano; esta linha fica verde sozinha."+
-	"O piano pode assumir todo o teclado."+
-	"Abrir ajustes de Acessibilidade"+
-	"Carregando o piano…"+
-	"Volume"+
-	"As teclas de volume do teclado ficam bloqueadas enquanto o bebê toca, então ajuste aqui primeiro."+
-	"Testar"+
-	"Não é possível ler o volume desta saída, como no HDMI e em algumas caixas de som. Confira se não está alto demais."+
-	"Começar a tocar (tela cheia, teclado bloqueado)"+
-	"Outro app ativou a entrada segura de teclado, como a do Terminal ou um campo de senha, e assim nenhum app consegue bloquear o teclado. Desative-a ou reinicie o computador e comece de novo."+
-	"Não foi possível bloquear o teclado. Verifique se o Mash Piano está ativado em Ajustes do Sistema › Privacidade e Segurança › Acessibilidade; depois de uma atualização, remova o item antigo (−) e adicione-o de novo."+
-	"Não foi possível bloquear o teclado. Feche o Mash Piano e abra de novo; se ainda não funcionar, reinicie o computador."+
-	"Nenhum app consegue bloquear Ctrl+Alt+Del; Win+L fica bloqueado enquanto o bebê toca."+
-	"Pais: segurem o canto superior direito por 3 segundos para sair"+
-	"Cada toque, ou cada tecla de um teclado conectado, toca uma nota suave de piano, todas numa escala que sempre soa bem junta."+
-	"Para manter o bebê no piano, ative o Acesso Guiado: Ajustes › Acessibilidade › Acesso Guiado e clique três vezes no botão lateral enquanto o piano toca."+
-	"Para manter o bebê no piano, fixe o app: Configurações › Segurança › Fixar app e fixe o Mash Piano nos apps recentes."+
-	"Começar a tocar"+
-	"Notas"+
-	"Cinco notas"+
-	"Dó ré mi sol lá. Sempre soa bonito."+
-	"Sete notas"+
-	"As teclas brancas, dó ré mi fá sol lá si."+
-	"Todas as doze"+
-	"Teclas brancas e pretas, todas as notas."+
-	"Fogos de artifício"+
-	"Uma explosão colorida a cada nota. Não precisa se o bebê não vê a tela."+
-	"Nomes das notas nas teclas"+
-	"Mostra C D E F G A B em cada tecla, para aprender as notas juntos."+
-	"Bloquear também o mouse e o trackpad"+
-	"Recomendado em notebooks. Para sair, digite quitpiano."+
-	"Teclado conectado"+
-	"O bebê toca no teclado, cada tecla uma nota, como num computador."+
-	"Sem teclado"+
-	"O bebê toca nas teclas grandes e coloridas da tela. Conecte um teclado para tocar nele."+
-	"O Mash Piano também é grátis para Mac e Windows, onde o bebê toca num teclado de computador de verdade e o teclado inteiro fica bloqueado."+
-	"Baixar para Mac e Windows",
-	[]uint16{
-		10,
-		10,
-		277,
-		106,
-		39,
-		138,
-		36,
-		31,
-		21,
-		6,
-		99,
-		6,
-		120,
-		48,
-		188,
-		227,
-		121,
-		86,
-		63,
-		124,
-		159,
-		125,
-		16,
-		5,
-		11,
-		38,
-		10,
-		45,
-		13,
-		40,
-		19,
-		76,
-		26,
-		66,
-		37,
-		54,
-		17,
-		66,
-		11,
-		88,
-		142,
-		25,
-	})
+// textsPtBR are the messages without arguments in pt-BR, one a line.
+var textsPtBR = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Ao começar, o piano ocupa a tela inteira e assume todo o teclado. Qualquer tecla que o bebê aperte toca uma nota suave de piano, e nada fecha o app, troca de aplicativo ou abre atalhos do sistema. Cada tecla tem sua nota: grave embaixo à esquerda e aguda em cima à direita.
+Para sair: segure o mouse no canto superior direito da tela por 3 segundos ou digite quitpiano no teclado.
+Para sair: digite quitpiano no teclado.
+O piano precisa da permissão de Acessibilidade para assumir o teclado. Abra o ajuste e ative o Mash Piano; esta linha fica verde sozinha.
+O piano pode assumir todo o teclado.
+Abrir ajustes de Acessibilidade
+Carregando o piano…
+Volume
+As teclas de volume do teclado ficam bloqueadas enquanto o bebê toca, então ajuste aqui primeiro.
+Testar
+Não é possível ler o volume desta saída, como no HDMI e em algumas caixas de som. Confira se não está alto demais.
+Começar a tocar (tela cheia, teclado bloqueado)
+Outro app ativou a entrada segura de teclado, como a do Terminal ou um campo de senha, e assim nenhum app consegue bloquear o teclado. Desative-a ou reinicie o computador e comece de novo.
+Não foi possível bloquear o teclado. Verifique se o Mash Piano está ativado em Ajustes do Sistema › Privacidade e Segurança › Acessibilidade; depois de uma atualização, remova o item antigo (−) e adicione-o de novo.
+Não foi possível bloquear o teclado. Feche o Mash Piano e abra de novo; se ainda não funcionar, reinicie o computador.
+Nenhum app consegue bloquear Ctrl+Alt+Del; Win+L fica bloqueado enquanto o bebê toca.
+Pais: segurem o canto superior direito por 3 segundos para sair
+Cada toque, ou cada tecla de um teclado conectado, toca uma nota suave de piano, todas numa escala que sempre soa bem junta.
+Para manter o bebê no piano, ative o Acesso Guiado: Ajustes › Acessibilidade › Acesso Guiado e clique três vezes no botão lateral enquanto o piano toca.
+Para manter o bebê no piano, fixe o app: Configurações › Segurança › Fixar app e fixe o Mash Piano nos apps recentes.
+Começar a tocar
+Notas
+Cinco notas
+Dó ré mi sol lá. Sempre soa bonito.
+Sete notas
+As teclas brancas, dó ré mi fá sol lá si.
+Todas as doze
+Teclas brancas e pretas, todas as notas.
+Fogos de artifício
+Uma explosão colorida a cada nota. Não precisa se o bebê não vê a tela.
+Nomes das notas nas teclas
+Mostra C D E F G A B em cada tecla, para aprender as notas juntos.
+Bloquear também o mouse e o trackpad
+Recomendado em notebooks. Para sair, digite quitpiano.
+Teclado conectado
+O bebê toca no teclado, cada tecla uma nota, como num computador.
+Sem teclado
+O bebê toca nas teclas grandes e coloridas da tela. Conecte um teclado para tocar nele.
+O Mash Piano também é grátis para Mac e Windows, onde o bebê toca num teclado de computador de verdade e o teclado inteiro fica bloqueado.
+Baixar para Mac e Windows
+`)
 
-// textsRu are the messages without arguments in ru.
-var textsRu = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"После запуска пианино занимает весь экран и забирает себе всю клавиатуру. Что бы ни нажал малыш, звучит мягкая нота пианино, и ничто не закрывает приложение, не переключает программы и не вызывает системные сочетания клавиш. У каждой клавиши своя нота: низкие внизу слева, высокие вверху справа."+
-	"Чтобы выйти: удерживайте мышь в правом верхнем углу экрана 3 секунды или наберите quitpiano на клавиатуре."+
-	"Чтобы выйти: наберите quitpiano на клавиатуре."+
-	"Чтобы забрать клавиатуру, пианино нужен доступ к Универсальному доступу. Откройте настройку и включите Mash Piano — эта строка сама станет зелёной."+
-	"Пианино может забрать всю клавиатуру."+
-	"Открыть настройки Универсального доступа"+
-	"Загружаем пианино…"+
-	"Громкость"+
-	"Пока малыш играет, клавиши громкости заблокированы, поэтому сначала настройте её здесь."+
-	"Послушать"+
-	"Громкость этого выхода прочитать нельзя, как у HDMI и некоторых колонок. Убедитесь, что не слишком громко."+
-	"Начать играть (весь экран, клавиатура заблокирована)"+
-	"Другое приложение включило защищённый ввод с клавиатуры, например в Терминале или в поле пароля, и тогда ни одно приложение не может заблокировать клавиатуру. Отключите его или перезагрузите компьютер и начните снова."+
-	"Не удалось заблокировать клавиатуру. Проверьте, что Mash Piano включено в Системных настройках › Конфиденциальность и безопасность › Универсальный доступ; после обновления удалите старую запись (−) и добавьте её снова."+
-	"Не удалось заблокировать клавиатуру. Закройте Mash Piano и откройте снова; если не поможет, перезагрузите компьютер."+
-	"Ctrl+Alt+Del не может заблокировать ни одно приложение; Win+L заблокировано, пока малыш играет."+
-	"Родителям: удерживайте правый верхний угол 3 секунды, чтобы выйти"+
-	"Каждое касание или клавиша подключённой клавиатуры играет мягкую ноту пианино, и все они из одного лада, который всегда звучит красиво."+
-	"Чтобы малыш не вышел из пианино, включите Гид-доступ: Настройки › Универсальный доступ › Гид-доступ, а затем трижды нажмите боковую кнопку, пока играет пианино."+
-	"Чтобы малыш не вышел из пианино, закрепите его: Настройки › Безопасность › Закрепление приложений, а затем закрепите Mash Piano в недавних приложениях."+
-	"Начать играть"+
-	"Ноты"+
-	"Пять нот"+
-	"До ре ми соль ля. Всегда звучит мило."+
-	"Семь нот"+
-	"Белые клавиши: до ре ми фа соль ля си."+
-	"Все двенадцать"+
-	"Белые и чёрные клавиши, все ноты."+
-	"Фейерверк"+
-	"Цветной салют на каждую ноту. Не нужен, если малыш не видит экран."+
-	"Названия нот на клавишах"+
-	"Показывает C D E F G A B на каждой клавише, чтобы учить ноты вместе."+
-	"Заблокировать также мышь и трекпад"+
-	"Рекомендуется на ноутбуках. Выход — набрать quitpiano."+
-	"Клавиатура подключена"+
-	"Малыш играет на клавиатуре, каждая клавиша — нота, как на компьютере."+
-	"Нет клавиатуры"+
-	"Малыш нажимает большие цветные клавиши на экране. Подключите клавиатуру, чтобы играть на ней."+
-	"Mash Piano бесплатно есть и для Mac и Windows: там малыш играет на настоящей клавиатуре компьютера, и вся клавиатура заблокирована."+
-	"Скачать для Mac и Windows",
-	[]uint16{
-		10,
-		10,
-		538,
-		185,
-		76,
-		263,
-		69,
-		77,
-		36,
-		18,
-		161,
-		18,
-		189,
-		96,
-		400,
-		396,
-		205,
-		159,
-		119,
-		248,
-		293,
-		270,
-		25,
-		8,
-		15,
-		65,
-		15,
-		66,
-		27,
-		59,
-		18,
-		118,
-		45,
-		113,
-		64,
-		92,
-		41,
-		126,
-		27,
-		171,
-		221,
-		36,
-	})
+// textsRu are the messages without arguments in ru, one a line.
+var textsRu = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+После запуска пианино занимает весь экран и забирает себе всю клавиатуру. Что бы ни нажал малыш, звучит мягкая нота пианино, и ничто не закрывает приложение, не переключает программы и не вызывает системные сочетания клавиш. У каждой клавиши своя нота: низкие внизу слева, высокие вверху справа.
+Чтобы выйти: удерживайте мышь в правом верхнем углу экрана 3 секунды или наберите quitpiano на клавиатуре.
+Чтобы выйти: наберите quitpiano на клавиатуре.
+Чтобы забрать клавиатуру, пианино нужен доступ к Универсальному доступу. Откройте настройку и включите Mash Piano — эта строка сама станет зелёной.
+Пианино может забрать всю клавиатуру.
+Открыть настройки Универсального доступа
+Загружаем пианино…
+Громкость
+Пока малыш играет, клавиши громкости заблокированы, поэтому сначала настройте её здесь.
+Послушать
+Громкость этого выхода прочитать нельзя, как у HDMI и некоторых колонок. Убедитесь, что не слишком громко.
+Начать играть (весь экран, клавиатура заблокирована)
+Другое приложение включило защищённый ввод с клавиатуры, например в Терминале или в поле пароля, и тогда ни одно приложение не может заблокировать клавиатуру. Отключите его или перезагрузите компьютер и начните снова.
+Не удалось заблокировать клавиатуру. Проверьте, что Mash Piano включено в Системных настройках › Конфиденциальность и безопасность › Универсальный доступ; после обновления удалите старую запись (−) и добавьте её снова.
+Не удалось заблокировать клавиатуру. Закройте Mash Piano и откройте снова; если не поможет, перезагрузите компьютер.
+Ctrl+Alt+Del не может заблокировать ни одно приложение; Win+L заблокировано, пока малыш играет.
+Родителям: удерживайте правый верхний угол 3 секунды, чтобы выйти
+Каждое касание или клавиша подключённой клавиатуры играет мягкую ноту пианино, и все они из одного лада, который всегда звучит красиво.
+Чтобы малыш не вышел из пианино, включите Гид-доступ: Настройки › Универсальный доступ › Гид-доступ, а затем трижды нажмите боковую кнопку, пока играет пианино.
+Чтобы малыш не вышел из пианино, закрепите его: Настройки › Безопасность › Закрепление приложений, а затем закрепите Mash Piano в недавних приложениях.
+Начать играть
+Ноты
+Пять нот
+До ре ми соль ля. Всегда звучит мило.
+Семь нот
+Белые клавиши: до ре ми фа соль ля си.
+Все двенадцать
+Белые и чёрные клавиши, все ноты.
+Фейерверк
+Цветной салют на каждую ноту. Не нужен, если малыш не видит экран.
+Названия нот на клавишах
+Показывает C D E F G A B на каждой клавише, чтобы учить ноты вместе.
+Заблокировать также мышь и трекпад
+Рекомендуется на ноутбуках. Выход — набрать quitpiano.
+Клавиатура подключена
+Малыш играет на клавиатуре, каждая клавиша — нота, как на компьютере.
+Нет клавиатуры
+Малыш нажимает большие цветные клавиши на экране. Подключите клавиатуру, чтобы играть на ней.
+Mash Piano бесплатно есть и для Mac и Windows: там малыш играет на настоящей клавиатуре компьютера, и вся клавиатура заблокирована.
+Скачать для Mac и Windows
+`)
 
-// textsSv are the messages without arguments in sv.
-var textsSv = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"När pianot startar fyller det skärmen och tar över hela tangentbordet. Vad bebisen än trycker på spelas en mjuk pianoton, och inget avslutar appen, byter program eller öppnar systemkortkommandon. Varje tangent har sin egen ton, låg längst ned till vänster och hög längst upp till höger."+
-	"Avsluta: håll musen i skärmens övre högra hörn i 3 sekunder, eller skriv quitpiano på tangentbordet."+
-	"Avsluta: skriv quitpiano på tangentbordet."+
-	"Pianot behöver behörigheten Hjälpmedel för att ta över tangentbordet. Öppna inställningen och slå på Mash Piano; raden blir grön av sig själv."+
-	"Pianot får ta över hela tangentbordet."+
-	"Öppna inställningar för Hjälpmedel"+
-	"Laddar pianot …"+
-	"Volym"+
-	"Tangentbordets volymknappar är låsta medan bebisen spelar, så ställ in volymen här först."+
-	"Prova"+
-	"Volymen för den här utgången går inte att läsa, som med HDMI och vissa högtalare. Kontrollera att den inte är för hög."+
-	"Börja spela (helskärm, tangentbordet låst)"+
-	"En annan app har slagit på säker tangentbordsinmatning, till exempel Terminals eller ett lösenordsfält, och då kan ingen app låsa tangentbordet. Stäng av den eller starta om datorn och börja sedan igen."+
-	"Tangentbordet kunde inte låsas. Kontrollera att Mash Piano är påslaget i Systeminställningar › Integritet och säkerhet › Hjälpmedel; efter en uppdatering tar du bort den gamla posten (−) och lägger till den igen."+
-	"Tangentbordet kunde inte låsas. Stäng Mash Piano och öppna det igen; om det fortfarande inte fungerar, starta om datorn."+
-	"Ctrl+Alt+Del kan ingen app blockera; Win+L är blockerat medan bebisen spelar."+
-	"Föräldrar: håll det övre högra hörnet i 3 sekunder för att avsluta"+
-	"Varje tryck, eller varje tangent på ett anslutet tangentbord, spelar en mjuk pianoton, alla i en skala som alltid låter fint ihop."+
-	"För att hålla bebisen kvar i pianot slår du på Guidad åtkomst: Inställningar › Hjälpmedel › Guidad åtkomst, och trycker sedan tre gånger på sidoknappen medan pianot spelar."+
-	"För att hålla bebisen kvar i pianot fäster du det: Inställningar › Säkerhet › Fäst app, och fäster sedan Mash Piano från de senaste apparna."+
-	"Börja spela"+
-	"Toner"+
-	"Fem toner"+
-	"Do re mi sol la. Låter alltid fint."+
-	"Sju toner"+
-	"De vita tangenterna, do re mi fa sol la ti."+
-	"Alla tolv"+
-	"Vita och svarta tangenter, varje ton."+
-	"Fyrverkeri"+
-	"En färgglad explosion för varje ton. Behövs inte om bebisen inte ser skärmen."+
-	"Notnamn på tangenterna"+
-	"Visar C D E F G A B på varje tangent, så att ni kan lära er tonerna tillsammans."+
-	"Lås även mus och styrplatta"+
-	"Rekommenderas på bärbara datorer. Avsluta då genom att skriva quitpiano."+
-	"Tangentbord anslutet"+
-	"Bebisen spelar på tangentbordet, en ton per tangent, som på en dator."+
-	"Inget tangentbord"+
-	"Bebisen trycker på de stora färgade tangenterna på skärmen. Anslut ett tangentbord för att spela på det."+
-	"Mash Piano finns också gratis för Mac och Windows, där bebisen spelar på ett riktigt datortangentbord och hela tangentbordet är låst."+
-	"Hämta för Mac och Windows",
-	[]uint16{
-		10,
-		10,
-		298,
-		106,
-		43,
-		153,
-		40,
-		38,
-		17,
-		5,
-		95,
-		5,
-		127,
-		45,
-		210,
-		225,
-		123,
-		78,
-		73,
-		132,
-		186,
-		152,
-		12,
-		5,
-		9,
-		36,
-		9,
-		43,
-		9,
-		37,
-		10,
-		81,
-		23,
-		83,
-		29,
-		75,
-		20,
-		71,
-		17,
-		110,
-		139,
-		27,
-	})
+// textsSv are the messages without arguments in sv, one a line.
+var textsSv = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+När pianot startar fyller det skärmen och tar över hela tangentbordet. Vad bebisen än trycker på spelas en mjuk pianoton, och inget avslutar appen, byter program eller öppnar systemkortkommandon. Varje tangent har sin egen ton, låg längst ned till vänster och hög längst upp till höger.
+Avsluta: håll musen i skärmens övre högra hörn i 3 sekunder, eller skriv quitpiano på tangentbordet.
+Avsluta: skriv quitpiano på tangentbordet.
+Pianot behöver behörigheten Hjälpmedel för att ta över tangentbordet. Öppna inställningen och slå på Mash Piano; raden blir grön av sig själv.
+Pianot får ta över hela tangentbordet.
+Öppna inställningar för Hjälpmedel
+Laddar pianot …
+Volym
+Tangentbordets volymknappar är låsta medan bebisen spelar, så ställ in volymen här först.
+Prova
+Volymen för den här utgången går inte att läsa, som med HDMI och vissa högtalare. Kontrollera att den inte är för hög.
+Börja spela (helskärm, tangentbordet låst)
+En annan app har slagit på säker tangentbordsinmatning, till exempel Terminals eller ett lösenordsfält, och då kan ingen app låsa tangentbordet. Stäng av den eller starta om datorn och börja sedan igen.
+Tangentbordet kunde inte låsas. Kontrollera att Mash Piano är påslaget i Systeminställningar › Integritet och säkerhet › Hjälpmedel; efter en uppdatering tar du bort den gamla posten (−) och lägger till den igen.
+Tangentbordet kunde inte låsas. Stäng Mash Piano och öppna det igen; om det fortfarande inte fungerar, starta om datorn.
+Ctrl+Alt+Del kan ingen app blockera; Win+L är blockerat medan bebisen spelar.
+Föräldrar: håll det övre högra hörnet i 3 sekunder för att avsluta
+Varje tryck, eller varje tangent på ett anslutet tangentbord, spelar en mjuk pianoton, alla i en skala som alltid låter fint ihop.
+För att hålla bebisen kvar i pianot slår du på Guidad åtkomst: Inställningar › Hjälpmedel › Guidad åtkomst, och trycker sedan tre gånger på sidoknappen medan pianot spelar.
+För att hålla bebisen kvar i pianot fäster du det: Inställningar › Säkerhet › Fäst app, och fäster sedan Mash Piano från de senaste apparna.
+Börja spela
+Toner
+Fem toner
+Do re mi sol la. Låter alltid fint.
+Sju toner
+De vita tangenterna, do re mi fa sol la ti.
+Alla tolv
+Vita och svarta tangenter, varje ton.
+Fyrverkeri
+En färgglad explosion för varje ton. Behövs inte om bebisen inte ser skärmen.
+Notnamn på tangenterna
+Visar C D E F G A B på varje tangent, så att ni kan lära er tonerna tillsammans.
+Lås även mus och styrplatta
+Rekommenderas på bärbara datorer. Avsluta då genom att skriva quitpiano.
+Tangentbord anslutet
+Bebisen spelar på tangentbordet, en ton per tangent, som på en dator.
+Inget tangentbord
+Bebisen trycker på de stora färgade tangenterna på skärmen. Anslut ett tangentbord för att spela på det.
+Mash Piano finns också gratis för Mac och Windows, där bebisen spelar på ett riktigt datortangentbord och hela tangentbordet är låst.
+Hämta för Mac och Windows
+`)
 
-// textsTh are the messages without arguments in th.
-var textsTh = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"เมื่อเริ่ม เปียโนจะเต็มหน้าจอและควบคุมแป้นพิมพ์ทั้งหมด ไม่ว่าลูกน้อยจะกดอะไรก็จะได้ยินเสียงเปียโนนุ่มๆ และไม่มีอะไรปิดแอป สลับแอป หรือเปิดปุ่มลัดของระบบ แต่ละปุ่มมีโน้ตของตัวเอง เสียงต่ำอยู่ซ้ายล่าง เสียงสูงอยู่ขวาบน"+
-	"วิธีหยุด: กดเมาส์ค้างไว้ที่มุมขวาบนของหน้าจอ 3 วินาที หรือพิมพ์ quitpiano บนแป้นพิมพ์"+
-	"วิธีหยุด: พิมพ์ quitpiano บนแป้นพิมพ์"+
-	"เปียโนต้องได้รับสิทธิ์การช่วยการเข้าถึงเพื่อควบคุมแป้นพิมพ์ เปิดการตั้งค่าแล้วเปิด Mash Piano บรรทัดนี้จะเปลี่ยนเป็นสีเขียวเอง"+
-	"เปียโนควบคุมแป้นพิมพ์ทั้งหมดได้แล้ว"+
-	"เปิดการตั้งค่าการช่วยการเข้าถึง"+
-	"กำลังโหลดเปียโน…"+
-	"ระดับเสียง"+
-	"ปุ่มปรับเสียงบนแป้นพิมพ์จะถูกล็อกขณะลูกน้อยเล่น จึงควรปรับที่นี่ก่อน"+
-	"ลองฟัง"+
-	"อ่านระดับเสียงของอุปกรณ์นี้ไม่ได้ เช่น HDMI และลำโพงบางรุ่น โปรดตรวจดูว่าเสียงไม่ดังเกินไป"+
-	"เริ่มเล่น (เต็มหน้าจอ ล็อกแป้นพิมพ์)"+
-	"มีแอปอื่นเปิดการป้อนข้อมูลแป้นพิมพ์แบบปลอดภัยอยู่ เช่นใน Terminal หรือช่องรหัสผ่าน ซึ่งทำให้ไม่มีแอปใดล็อกแป้นพิมพ์ได้ โปรดปิด หรือรีสตาร์ทคอมพิวเตอร์ แล้วเริ่มใหม่"+
-	"ล็อกแป้นพิมพ์ไม่ได้ โปรดตรวจว่าเปิด Mash Piano ไว้ใน การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › การช่วยการเข้าถึง หลังอัปเดต ให้ลบรายการเดิม (−) แล้วเพิ่มใหม่"+
-	"ไม่สามารถล็อกแป้นพิมพ์ได้ ปิด Mash Piano แล้วเปิดใหม่ หากยังไม่ได้ ให้รีสตาร์ตคอมพิวเตอร์"+
-	"ไม่มีแอปใดบล็อก Ctrl+Alt+Del ได้ ส่วน Win+L จะถูกบล็อกขณะลูกน้อยเล่น"+
-	"ผู้ปกครอง: กดมุมขวาบนค้างไว้ 3 วินาทีเพื่อหยุด"+
-	"ทุกครั้งที่แตะ หรือกดปุ่มบนแป้นพิมพ์ที่ต่อไว้ จะได้ยินเสียงเปียโนนุ่มๆ ทุกเสียงอยู่ในบันไดเสียงเดียวกันจึงไพเราะเสมอ"+
-	"เพื่อให้ลูกน้อยอยู่ในเปียโน ให้เปิดการเข้าถึงที่ได้รับคำแนะนำ: การตั้งค่า › การช่วยการเข้าถึง › การเข้าถึงที่ได้รับคำแนะนำ แล้วกดปุ่มด้านข้างสามครั้งขณะเปียโนเล่น"+
-	"เพื่อให้ลูกน้อยอยู่ในเปียโน ให้ปักหมุดแอป: การตั้งค่า › ความปลอดภัย › การปักหมุดแอป แล้วปักหมุด Mash Piano จากแอปล่าสุด"+
-	"เริ่มเล่น"+
-	"โน้ต"+
-	"ห้าโน้ต"+
-	"โด เร มี ซอล ลา ไพเราะเสมอ"+
-	"เจ็ดโน้ต"+
-	"คีย์สีขาว โด เร มี ฟา ซอล ลา ที"+
-	"ครบสิบสอง"+
-	"คีย์ขาวและดำ ทุกโน้ต"+
-	"พลุ"+
-	"พลุสีสันสดใสทุกโน้ต ไม่จำเป็นถ้าลูกน้อยมองไม่เห็นหน้าจอ"+
-	"ชื่อโน้ตบนคีย์"+
-	"แสดง C D E F G A B บนทุกคีย์ ไว้ฝึกจำโน้ตด้วยกัน"+
-	"ล็อกเมาส์และแทร็คแพดด้วย"+
-	"แนะนำสำหรับโน้ตบุ๊ก หยุดได้ด้วยการพิมพ์ quitpiano"+
-	"เชื่อมต่อแป้นพิมพ์แล้ว"+
-	"ลูกน้อยเล่นบนแป้นพิมพ์ ปุ่มละหนึ่งโน้ต เหมือนบนคอมพิวเตอร์"+
-	"ไม่มีแป้นพิมพ์"+
-	"ลูกน้อยแตะคีย์สีใหญ่บนหน้าจอ ต่อแป้นพิมพ์เพื่อเล่นบนแป้นพิมพ์แทน"+
-	"Mash Piano ใช้ฟรีบน Mac และ Windows ด้วย ลูกน้อยได้เล่นบนแป้นพิมพ์คอมพิวเตอร์จริง และแป้นพิมพ์ทั้งหมดจะถูกล็อก"+
-	"ดาวน์โหลดสำหรับ Mac และ Windows",
-	[]uint16{
-		10,
-		10,
-		632,
-		221,
-		85,
-		352,
-		105,
-		93,
-		48,
-		30,
-		202,
-		18,
-		254,
-		100,
-		462,
-		444,
-		237,
-		160,
-		128,
-		342,
-		470,
-		317,
-		27,
-		12,
-		21,
-		68,
-		24,
-		79,
-		27,
-		58,
-		9,
-		163,
-		42,
-		112,
-		72,
-		125,
-		66,
-		170,
-		42,
-		190,
-		276,
-		67,
-	})
+// textsTh are the messages without arguments in th, one a line.
+var textsTh = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+เมื่อเริ่ม เปียโนจะเต็มหน้าจอและควบคุมแป้นพิมพ์ทั้งหมด ไม่ว่าลูกน้อยจะกดอะไรก็จะได้ยินเสียงเปียโนนุ่มๆ และไม่มีอะไรปิดแอป สลับแอป หรือเปิดปุ่มลัดของระบบ แต่ละปุ่มมีโน้ตของตัวเอง เสียงต่ำอยู่ซ้ายล่าง เสียงสูงอยู่ขวาบน
+วิธีหยุด: กดเมาส์ค้างไว้ที่มุมขวาบนของหน้าจอ 3 วินาที หรือพิมพ์ quitpiano บนแป้นพิมพ์
+วิธีหยุด: พิมพ์ quitpiano บนแป้นพิมพ์
+เปียโนต้องได้รับสิทธิ์การช่วยการเข้าถึงเพื่อควบคุมแป้นพิมพ์ เปิดการตั้งค่าแล้วเปิด Mash Piano บรรทัดนี้จะเปลี่ยนเป็นสีเขียวเอง
+เปียโนควบคุมแป้นพิมพ์ทั้งหมดได้แล้ว
+เปิดการตั้งค่าการช่วยการเข้าถึง
+กำลังโหลดเปียโน…
+ระดับเสียง
+ปุ่มปรับเสียงบนแป้นพิมพ์จะถูกล็อกขณะลูกน้อยเล่น จึงควรปรับที่นี่ก่อน
+ลองฟัง
+อ่านระดับเสียงของอุปกรณ์นี้ไม่ได้ เช่น HDMI และลำโพงบางรุ่น โปรดตรวจดูว่าเสียงไม่ดังเกินไป
+เริ่มเล่น (เต็มหน้าจอ ล็อกแป้นพิมพ์)
+มีแอปอื่นเปิดการป้อนข้อมูลแป้นพิมพ์แบบปลอดภัยอยู่ เช่นใน Terminal หรือช่องรหัสผ่าน ซึ่งทำให้ไม่มีแอปใดล็อกแป้นพิมพ์ได้ โปรดปิด หรือรีสตาร์ทคอมพิวเตอร์ แล้วเริ่มใหม่
+ล็อกแป้นพิมพ์ไม่ได้ โปรดตรวจว่าเปิด Mash Piano ไว้ใน การตั้งค่าระบบ › ความเป็นส่วนตัวและความปลอดภัย › การช่วยการเข้าถึง หลังอัปเดต ให้ลบรายการเดิม (−) แล้วเพิ่มใหม่
+ไม่สามารถล็อกแป้นพิมพ์ได้ ปิด Mash Piano แล้วเปิดใหม่ หากยังไม่ได้ ให้รีสตาร์ตคอมพิวเตอร์
+ไม่มีแอปใดบล็อก Ctrl+Alt+Del ได้ ส่วน Win+L จะถูกบล็อกขณะลูกน้อยเล่น
+ผู้ปกครอง: กดมุมขวาบนค้างไว้ 3 วินาทีเพื่อหยุด
+ทุกครั้งที่แตะ หรือกดปุ่มบนแป้นพิมพ์ที่ต่อไว้ จะได้ยินเสียงเปียโนนุ่มๆ ทุกเสียงอยู่ในบันไดเสียงเดียวกันจึงไพเราะเสมอ
+เพื่อให้ลูกน้อยอยู่ในเปียโน ให้เปิดการเข้าถึงที่ได้รับคำแนะนำ: การตั้งค่า › การช่วยการเข้าถึง › การเข้าถึงที่ได้รับคำแนะนำ แล้วกดปุ่มด้านข้างสามครั้งขณะเปียโนเล่น
+เพื่อให้ลูกน้อยอยู่ในเปียโน ให้ปักหมุดแอป: การตั้งค่า › ความปลอดภัย › การปักหมุดแอป แล้วปักหมุด Mash Piano จากแอปล่าสุด
+เริ่มเล่น
+โน้ต
+ห้าโน้ต
+โด เร มี ซอล ลา ไพเราะเสมอ
+เจ็ดโน้ต
+คีย์สีขาว โด เร มี ฟา ซอล ลา ที
+ครบสิบสอง
+คีย์ขาวและดำ ทุกโน้ต
+พลุ
+พลุสีสันสดใสทุกโน้ต ไม่จำเป็นถ้าลูกน้อยมองไม่เห็นหน้าจอ
+ชื่อโน้ตบนคีย์
+แสดง C D E F G A B บนทุกคีย์ ไว้ฝึกจำโน้ตด้วยกัน
+ล็อกเมาส์และแทร็คแพดด้วย
+แนะนำสำหรับโน้ตบุ๊ก หยุดได้ด้วยการพิมพ์ quitpiano
+เชื่อมต่อแป้นพิมพ์แล้ว
+ลูกน้อยเล่นบนแป้นพิมพ์ ปุ่มละหนึ่งโน้ต เหมือนบนคอมพิวเตอร์
+ไม่มีแป้นพิมพ์
+ลูกน้อยแตะคีย์สีใหญ่บนหน้าจอ ต่อแป้นพิมพ์เพื่อเล่นบนแป้นพิมพ์แทน
+Mash Piano ใช้ฟรีบน Mac และ Windows ด้วย ลูกน้อยได้เล่นบนแป้นพิมพ์คอมพิวเตอร์จริง และแป้นพิมพ์ทั้งหมดจะถูกล็อก
+ดาวน์โหลดสำหรับ Mac และ Windows
+`)
 
-// textsTr are the messages without arguments in tr.
-var textsTr = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Başladığında piyano tüm ekranı kaplar ve klavyenin tamamını devralır. Bebek hangi tuşa basarsa bassın yumuşak bir piyano notası çalar; hiçbir şey uygulamayı kapatmaz, uygulama değiştirmez ya da sistem kısayollarını açmaz. Her tuşun kendi notası vardır: pesler sol altta, tizler sağ üstte."+
-	"Durdurmak için: fareyi ekranın sağ üst köşesinde 3 saniye basılı tutun ya da klavyede quitpiano yazın."+
-	"Durdurmak için: klavyede quitpiano yazın."+
-	"Piyanonun klavyeyi devralması için Erişilebilirlik izni gerekir. Ayarı açın ve Mash Piano’yu etkinleştirin; bu satır kendiliğinden yeşile döner."+
-	"Piyano klavyenin tamamını devralabilir."+
-	"Erişilebilirlik ayarlarını aç"+
-	"Piyano yükleniyor…"+
-	"Ses düzeyi"+
-	"Bebek çalarken klavyenin ses tuşları kilitlenir, bu yüzden önce burada ayarlayın."+
-	"Dene"+
-	"HDMI ve bazı hoparlörlerde olduğu gibi bu çıkışın ses düzeyi okunamıyor. Çok yüksek olmadığından emin olun."+
-	"Çalmaya başla (tam ekran, klavye kilitli)"+
-	"Başka bir uygulama, örneğin Terminal’in güvenli klavye girişi ya da bir parola alanı, güvenli klavye girişini açtı; bu durumda hiçbir uygulama klavyeyi kilitleyemez. Kapatın ya da bilgisayarı yeniden başlatın, sonra tekrar başlayın."+
-	"Klavye kilitlenemedi. Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik’te Mash Piano’nun açık olduğunu kontrol edin; bir güncellemeden sonra eski kaydı kaldırıp (−) yeniden ekleyin."+
-	"Klavye kilitlenemedi. Mash Piano'yu kapatıp yeniden açın; hâlâ olmuyorsa bilgisayarı yeniden başlatın."+
-	"Ctrl+Alt+Del’i hiçbir uygulama engelleyemez; Win+L bebek çalarken engellenir."+
-	"Ebeveynler: durdurmak için sağ üst köşeyi 3 saniye basılı tutun"+
-	"Her dokunuş ya da bağlı bir klavyedeki her tuş yumuşak bir piyano notası çalar; hepsi her zaman uyumlu duyulan bir dizidendir."+
-	"Bebeği piyanoda tutmak için Rehberli Erişim’i açın: Ayarlar › Erişilebilirlik › Rehberli Erişim, ardından piyano çalarken yan düğmeye üç kez basın."+
-	"Bebeği piyanoda tutmak için sabitleyin: Ayarlar › Güvenlik › Uygulama sabitleme, ardından son uygulamalardan Mash Piano’yu sabitleyin."+
-	"Çalmaya başla"+
-	"Notalar"+
-	"Beş nota"+
-	"Do re mi sol la. Her zaman güzel duyulur."+
-	"Yedi nota"+
-	"Beyaz tuşlar: do re mi fa sol la si."+
-	"On ikisi de"+
-	"Beyaz ve siyah tuşlar, her nota."+
-	"Havai fişek"+
-	"Her notada renkli bir patlama. Bebek ekranı göremiyorsa gerekmez."+
-	"Tuşlarda nota adları"+
-	"Her tuşta C D E F G A B gösterir, notaları birlikte öğrenmek için."+
-	"Fareyi ve izleme dörtgenini de kilitle"+
-	"Dizüstü bilgisayarlarda önerilir. Durdurmak için quitpiano yazın."+
-	"Klavye bağlı"+
-	"Bebek bilgisayardaki gibi klavyeyi çalar, her tuş bir nota."+
-	"Klavye yok"+
-	"Bebek ekrandaki büyük renkli tuşlara dokunur. Klavyeyle çalmak için bir klavye bağlayın."+
-	"Mash Piano, Mac ve Windows için de ücretsiz: orada bebek gerçek bir bilgisayar klavyesini çalar ve klavyenin tamamı kilitlenir."+
-	"Mac ve Windows için indir",
-	[]uint16{
-		10,
-		10,
-		316,
-		111,
-		43,
-		157,
-		41,
-		33,
-		21,
-		11,
-		87,
-		4,
-		122,
-		43,
-		251,
-		209,
-		110,
-		81,
-		70,
-		133,
-		167,
-		144,
-		15,
-		7,
-		9,
-		42,
-		9,
-		37,
-		11,
-		33,
-		12,
-		67,
-		22,
-		72,
-		39,
-		70,
-		14,
-		61,
-		10,
-		95,
-		132,
-		26,
-	})
+// textsTr are the messages without arguments in tr, one a line.
+var textsTr = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Başladığında piyano tüm ekranı kaplar ve klavyenin tamamını devralır. Bebek hangi tuşa basarsa bassın yumuşak bir piyano notası çalar; hiçbir şey uygulamayı kapatmaz, uygulama değiştirmez ya da sistem kısayollarını açmaz. Her tuşun kendi notası vardır: pesler sol altta, tizler sağ üstte.
+Durdurmak için: fareyi ekranın sağ üst köşesinde 3 saniye basılı tutun ya da klavyede quitpiano yazın.
+Durdurmak için: klavyede quitpiano yazın.
+Piyanonun klavyeyi devralması için Erişilebilirlik izni gerekir. Ayarı açın ve Mash Piano’yu etkinleştirin; bu satır kendiliğinden yeşile döner.
+Piyano klavyenin tamamını devralabilir.
+Erişilebilirlik ayarlarını aç
+Piyano yükleniyor…
+Ses düzeyi
+Bebek çalarken klavyenin ses tuşları kilitlenir, bu yüzden önce burada ayarlayın.
+Dene
+HDMI ve bazı hoparlörlerde olduğu gibi bu çıkışın ses düzeyi okunamıyor. Çok yüksek olmadığından emin olun.
+Çalmaya başla (tam ekran, klavye kilitli)
+Başka bir uygulama, örneğin Terminal’in güvenli klavye girişi ya da bir parola alanı, güvenli klavye girişini açtı; bu durumda hiçbir uygulama klavyeyi kilitleyemez. Kapatın ya da bilgisayarı yeniden başlatın, sonra tekrar başlayın.
+Klavye kilitlenemedi. Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik’te Mash Piano’nun açık olduğunu kontrol edin; bir güncellemeden sonra eski kaydı kaldırıp (−) yeniden ekleyin.
+Klavye kilitlenemedi. Mash Piano'yu kapatıp yeniden açın; hâlâ olmuyorsa bilgisayarı yeniden başlatın.
+Ctrl+Alt+Del’i hiçbir uygulama engelleyemez; Win+L bebek çalarken engellenir.
+Ebeveynler: durdurmak için sağ üst köşeyi 3 saniye basılı tutun
+Her dokunuş ya da bağlı bir klavyedeki her tuş yumuşak bir piyano notası çalar; hepsi her zaman uyumlu duyulan bir dizidendir.
+Bebeği piyanoda tutmak için Rehberli Erişim’i açın: Ayarlar › Erişilebilirlik › Rehberli Erişim, ardından piyano çalarken yan düğmeye üç kez basın.
+Bebeği piyanoda tutmak için sabitleyin: Ayarlar › Güvenlik › Uygulama sabitleme, ardından son uygulamalardan Mash Piano’yu sabitleyin.
+Çalmaya başla
+Notalar
+Beş nota
+Do re mi sol la. Her zaman güzel duyulur.
+Yedi nota
+Beyaz tuşlar: do re mi fa sol la si.
+On ikisi de
+Beyaz ve siyah tuşlar, her nota.
+Havai fişek
+Her notada renkli bir patlama. Bebek ekranı göremiyorsa gerekmez.
+Tuşlarda nota adları
+Her tuşta C D E F G A B gösterir, notaları birlikte öğrenmek için.
+Fareyi ve izleme dörtgenini de kilitle
+Dizüstü bilgisayarlarda önerilir. Durdurmak için quitpiano yazın.
+Klavye bağlı
+Bebek bilgisayardaki gibi klavyeyi çalar, her tuş bir nota.
+Klavye yok
+Bebek ekrandaki büyük renkli tuşlara dokunur. Klavyeyle çalmak için bir klavye bağlayın.
+Mash Piano, Mac ve Windows için de ücretsiz: orada bebek gerçek bir bilgisayar klavyesini çalar ve klavyenin tamamı kilitlenir.
+Mac ve Windows için indir
+`)
 
-// textsUk are the messages without arguments in uk.
-var textsUk = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Після запуску піаніно займає весь екран і забирає всю клавіатуру. Що б не натиснуло маля, звучить м’яка нота піаніно, і ніщо не закриває застосунок, не перемикає програми й не викликає системних скорочень. Кожна клавіша має свою ноту: низькі внизу ліворуч, високі вгорі праворуч."+
-	"Щоб вийти: утримуйте мишу у правому верхньому куті екрана 3 секунди або наберіть quitpiano на клавіатурі."+
-	"Щоб вийти: наберіть quitpiano на клавіатурі."+
-	"Щоб забрати клавіатуру, піаніно потрібен дозвіл Універсального доступу. Відкрийте налаштування й увімкніть Mash Piano — цей рядок сам стане зеленим."+
-	"Піаніно може забрати всю клавіатуру."+
-	"Відкрити параметри Універсального доступу"+
-	"Завантажуємо піаніно…"+
-	"Гучність"+
-	"Поки маля грає, клавіші гучності заблоковані, тож спершу налаштуйте її тут."+
-	"Послухати"+
-	"Гучність цього виходу прочитати неможливо, як у HDMI та деяких колонок. Переконайтеся, що не надто гучно."+
-	"Почати грати (весь екран, клавіатура заблокована)"+
-	"Інший застосунок увімкнув захищене введення з клавіатури, наприклад у Терміналі чи в полі пароля, і тоді жоден застосунок не може заблокувати клавіатуру. Вимкніть його або перезавантажте комп’ютер і почніть знову."+
-	"Не вдалося заблокувати клавіатуру. Перевірте, що Mash Piano увімкнено в Системних параметрах › Приватність і безпека › Універсальний доступ; після оновлення видаліть старий запис (−) і додайте його знову."+
-	"Не вдалося заблокувати клавіатуру. Закрийте Mash Piano і відкрийте знову; якщо не допоможе, перезапустіть комп’ютер."+
-	"Ctrl+Alt+Del не може заблокувати жоден застосунок; Win+L заблоковано, поки маля грає."+
-	"Батькам: утримуйте правий верхній кут 3 секунди, щоб вийти"+
-	"Кожен дотик або клавіша під’єднаної клавіатури грає м’яку ноту піаніно, і всі вони з одного ладу, що завжди звучить гарно."+
-	"Щоб маля не вийшло з піаніно, увімкніть Гід-доступ: Параметри › Універсальний доступ › Гід-доступ, а тоді тричі натисніть бічну кнопку, поки грає піаніно."+
-	"Щоб маля не вийшло з піаніно, закріпіть його: Налаштування › Безпека › Закріплення додатка, а тоді закріпіть Mash Piano в нещодавніх додатках."+
-	"Почати грати"+
-	"Ноти"+
-	"П’ять нот"+
-	"До ре мі соль ля. Завжди звучить мило."+
-	"Сім нот"+
-	"Білі клавіші: до ре мі фа соль ля сі."+
-	"Усі дванадцять"+
-	"Білі й чорні клавіші, усі ноти."+
-	"Феєрверк"+
-	"Кольоровий салют на кожну ноту. Не потрібен, якщо маля не бачить екрана."+
-	"Назви нот на клавішах"+
-	"Показує C D E F G A B на кожній клавіші, щоб вивчати ноти разом."+
-	"Заблокувати також мишу й трекпад"+
-	"Радимо на ноутбуках. Вихід — набрати quitpiano."+
-	"Клавіатуру під’єднано"+
-	"Маля грає на клавіатурі, кожна клавіша — нота, як на комп’ютері."+
-	"Немає клавіатури"+
-	"Маля торкається великих кольорових клавіш на екрані. Під’єднайте клавіатуру, щоб грати на ній."+
-	"Mash Piano безкоштовно є і для Mac та Windows: там маля грає на справжній клавіатурі комп’ютера, і вся клавіатура заблокована."+
-	"Завантажити для Mac і Windows",
-	[]uint16{
-		10,
-		10,
-		509,
-		183,
-		72,
-		266,
-		67,
-		79,
-		42,
-		16,
-		137,
-		18,
-		187,
-		90,
-		394,
-		368,
-		206,
-		140,
-		105,
-		224,
-		281,
-		252,
-		23,
-		8,
-		18,
-		67,
-		13,
-		64,
-		27,
-		55,
-		16,
-		130,
-		39,
-		105,
-		60,
-		78,
-		42,
-		117,
-		31,
-		174,
-		212,
-		44,
-	})
+// textsUk are the messages without arguments in uk, one a line.
+var textsUk = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Після запуску піаніно займає весь екран і забирає всю клавіатуру. Що б не натиснуло маля, звучить м’яка нота піаніно, і ніщо не закриває застосунок, не перемикає програми й не викликає системних скорочень. Кожна клавіша має свою ноту: низькі внизу ліворуч, високі вгорі праворуч.
+Щоб вийти: утримуйте мишу у правому верхньому куті екрана 3 секунди або наберіть quitpiano на клавіатурі.
+Щоб вийти: наберіть quitpiano на клавіатурі.
+Щоб забрати клавіатуру, піаніно потрібен дозвіл Універсального доступу. Відкрийте налаштування й увімкніть Mash Piano — цей рядок сам стане зеленим.
+Піаніно може забрати всю клавіатуру.
+Відкрити параметри Універсального доступу
+Завантажуємо піаніно…
+Гучність
+Поки маля грає, клавіші гучності заблоковані, тож спершу налаштуйте її тут.
+Послухати
+Гучність цього виходу прочитати неможливо, як у HDMI та деяких колонок. Переконайтеся, що не надто гучно.
+Почати грати (весь екран, клавіатура заблокована)
+Інший застосунок увімкнув захищене введення з клавіатури, наприклад у Терміналі чи в полі пароля, і тоді жоден застосунок не може заблокувати клавіатуру. Вимкніть його або перезавантажте комп’ютер і почніть знову.
+Не вдалося заблокувати клавіатуру. Перевірте, що Mash Piano увімкнено в Системних параметрах › Приватність і безпека › Універсальний доступ; після оновлення видаліть старий запис (−) і додайте його знову.
+Не вдалося заблокувати клавіатуру. Закрийте Mash Piano і відкрийте знову; якщо не допоможе, перезапустіть комп’ютер.
+Ctrl+Alt+Del не може заблокувати жоден застосунок; Win+L заблоковано, поки маля грає.
+Батькам: утримуйте правий верхній кут 3 секунди, щоб вийти
+Кожен дотик або клавіша під’єднаної клавіатури грає м’яку ноту піаніно, і всі вони з одного ладу, що завжди звучить гарно.
+Щоб маля не вийшло з піаніно, увімкніть Гід-доступ: Параметри › Універсальний доступ › Гід-доступ, а тоді тричі натисніть бічну кнопку, поки грає піаніно.
+Щоб маля не вийшло з піаніно, закріпіть його: Налаштування › Безпека › Закріплення додатка, а тоді закріпіть Mash Piano в нещодавніх додатках.
+Почати грати
+Ноти
+П’ять нот
+До ре мі соль ля. Завжди звучить мило.
+Сім нот
+Білі клавіші: до ре мі фа соль ля сі.
+Усі дванадцять
+Білі й чорні клавіші, усі ноти.
+Феєрверк
+Кольоровий салют на кожну ноту. Не потрібен, якщо маля не бачить екрана.
+Назви нот на клавішах
+Показує C D E F G A B на кожній клавіші, щоб вивчати ноти разом.
+Заблокувати також мишу й трекпад
+Радимо на ноутбуках. Вихід — набрати quitpiano.
+Клавіатуру під’єднано
+Маля грає на клавіатурі, кожна клавіша — нота, як на комп’ютері.
+Немає клавіатури
+Маля торкається великих кольорових клавіш на екрані. Під’єднайте клавіатуру, щоб грати на ній.
+Mash Piano безкоштовно є і для Mac та Windows: там маля грає на справжній клавіатурі комп’ютера, і вся клавіатура заблокована.
+Завантажити для Mac і Windows
+`)
 
-// textsVi are the messages without arguments in vi.
-var textsVi = i18n.NewTexts(""+
-	"Mash Piano"+
-	"Mash Piano"+
-	"Khi bắt đầu, đàn sẽ phủ kín màn hình và tiếp quản toàn bộ bàn phím. Bé bấm phím nào cũng chỉ phát ra một nốt piano êm dịu, không gì có thể thoát ứng dụng, chuyển ứng dụng hay mở phím tắt hệ thống. Mỗi phím có một nốt riêng, trầm ở góc dưới bên trái và cao ở góc trên bên phải."+
-	"Để dừng: giữ chuột ở góc trên bên phải màn hình trong 3 giây, hoặc gõ quitpiano trên bàn phím."+
-	"Để dừng: gõ quitpiano trên bàn phím."+
-	"Đàn cần quyền Trợ năng để tiếp quản bàn phím. Hãy mở cài đặt và bật Mash Piano; dòng này sẽ tự chuyển sang màu xanh."+
-	"Đàn có thể tiếp quản toàn bộ bàn phím."+
-	"Mở cài đặt Trợ năng"+
-	"Đang tải đàn…"+
-	"Âm lượng"+
-	"Các phím âm lượng bị khóa khi bé chơi, nên hãy chỉnh ở đây trước."+
-	"Nghe thử"+
-	"Không đọc được âm lượng của đầu ra này, như HDMI và một số loa. Hãy kiểm tra để không quá to."+
-	"Bắt đầu chơi (toàn màn hình, khóa bàn phím)"+
-	"Một ứng dụng khác đã bật nhập bàn phím bảo mật, chẳng hạn trong Terminal hoặc ô mật khẩu, nên không ứng dụng nào khóa được bàn phím. Hãy tắt nó hoặc khởi động lại máy tính, rồi bắt đầu lại."+
-	"Không thể khóa bàn phím. Hãy kiểm tra Mash Piano đã được bật trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng; sau khi cập nhật, hãy xóa mục cũ (−) rồi thêm lại."+
-	"Không thể khóa bàn phím. Hãy đóng Mash Piano rồi mở lại; nếu vẫn không được, hãy khởi động lại máy tính."+
-	"Không ứng dụng nào chặn được Ctrl+Alt+Del; Win+L bị chặn khi bé chơi."+
-	"Phụ huynh: giữ góc trên bên phải 3 giây để dừng"+
-	"Mỗi lần chạm, hoặc mỗi phím trên bàn phím đã kết nối, sẽ phát một nốt piano êm dịu, tất cả trong một thang âm luôn nghe hài hòa."+
-	"Để bé không thoát khỏi đàn, hãy bật Truy cập được hướng dẫn: Cài đặt › Trợ năng › Truy cập được hướng dẫn, rồi bấm ba lần nút sườn khi đàn đang chơi."+
-	"Để bé không thoát khỏi đàn, hãy ghim ứng dụng: Cài đặt › Bảo mật › Ghim ứng dụng, rồi ghim Mash Piano từ các ứng dụng gần đây."+
-	"Bắt đầu chơi"+
-	"Nốt"+
-	"Năm nốt"+
-	"Đô rê mi son la. Luôn nghe dễ thương."+
-	"Bảy nốt"+
-	"Các phím trắng, đô rê mi fa son la si."+
-	"Đủ mười hai"+
-	"Phím trắng và phím đen, mọi nốt."+
-	"Pháo hoa"+
-	"Một chùm pháo hoa rực rỡ cho mỗi nốt. Không cần nếu bé không nhìn thấy màn hình."+
-	"Tên nốt trên phím"+
-	"Hiện C D E F G A B trên mỗi phím, để cùng nhau học nốt nhạc."+
-	"Khóa cả chuột và bàn di chuột"+
-	"Nên dùng trên máy tính xách tay. Khi đó dừng bằng cách gõ quitpiano."+
-	"Đã kết nối bàn phím"+
-	"Bé chơi trên bàn phím, mỗi phím một nốt, như trên máy tính."+
-	"Không có bàn phím"+
-	"Bé chạm vào các phím lớn nhiều màu trên màn hình. Kết nối bàn phím để chơi trên đó."+
-	"Mash Piano cũng miễn phí cho Mac và Windows, nơi bé chơi trên bàn phím máy tính thật và toàn bộ bàn phím được khóa."+
-	"Tải về cho Mac và Windows",
-	[]uint16{
-		10,
-		10,
-		368,
-		119,
-		45,
-		153,
-		52,
-		28,
-		20,
-		12,
-		87,
-		10,
-		125,
-		55,
-		257,
-		229,
-		138,
-		87,
-		62,
-		168,
-		209,
-		170,
-		18,
-		5,
-		10,
-		45,
-		11,
-		45,
-		17,
-		42,
-		9,
-		104,
-		22,
-		76,
-		38,
-		82,
-		27,
-		75,
-		21,
-		110,
-		141,
-		30,
-	})
+// textsVi are the messages without arguments in vi, one a line.
+var textsVi = i18n.NewTextLines(`
+Mash Piano
+Mash Piano
+Khi bắt đầu, đàn sẽ phủ kín màn hình và tiếp quản toàn bộ bàn phím. Bé bấm phím nào cũng chỉ phát ra một nốt piano êm dịu, không gì có thể thoát ứng dụng, chuyển ứng dụng hay mở phím tắt hệ thống. Mỗi phím có một nốt riêng, trầm ở góc dưới bên trái và cao ở góc trên bên phải.
+Để dừng: giữ chuột ở góc trên bên phải màn hình trong 3 giây, hoặc gõ quitpiano trên bàn phím.
+Để dừng: gõ quitpiano trên bàn phím.
+Đàn cần quyền Trợ năng để tiếp quản bàn phím. Hãy mở cài đặt và bật Mash Piano; dòng này sẽ tự chuyển sang màu xanh.
+Đàn có thể tiếp quản toàn bộ bàn phím.
+Mở cài đặt Trợ năng
+Đang tải đàn…
+Âm lượng
+Các phím âm lượng bị khóa khi bé chơi, nên hãy chỉnh ở đây trước.
+Nghe thử
+Không đọc được âm lượng của đầu ra này, như HDMI và một số loa. Hãy kiểm tra để không quá to.
+Bắt đầu chơi (toàn màn hình, khóa bàn phím)
+Một ứng dụng khác đã bật nhập bàn phím bảo mật, chẳng hạn trong Terminal hoặc ô mật khẩu, nên không ứng dụng nào khóa được bàn phím. Hãy tắt nó hoặc khởi động lại máy tính, rồi bắt đầu lại.
+Không thể khóa bàn phím. Hãy kiểm tra Mash Piano đã được bật trong Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng; sau khi cập nhật, hãy xóa mục cũ (−) rồi thêm lại.
+Không thể khóa bàn phím. Hãy đóng Mash Piano rồi mở lại; nếu vẫn không được, hãy khởi động lại máy tính.
+Không ứng dụng nào chặn được Ctrl+Alt+Del; Win+L bị chặn khi bé chơi.
+Phụ huynh: giữ góc trên bên phải 3 giây để dừng
+Mỗi lần chạm, hoặc mỗi phím trên bàn phím đã kết nối, sẽ phát một nốt piano êm dịu, tất cả trong một thang âm luôn nghe hài hòa.
+Để bé không thoát khỏi đàn, hãy bật Truy cập được hướng dẫn: Cài đặt › Trợ năng › Truy cập được hướng dẫn, rồi bấm ba lần nút sườn khi đàn đang chơi.
+Để bé không thoát khỏi đàn, hãy ghim ứng dụng: Cài đặt › Bảo mật › Ghim ứng dụng, rồi ghim Mash Piano từ các ứng dụng gần đây.
+Bắt đầu chơi
+Nốt
+Năm nốt
+Đô rê mi son la. Luôn nghe dễ thương.
+Bảy nốt
+Các phím trắng, đô rê mi fa son la si.
+Đủ mười hai
+Phím trắng và phím đen, mọi nốt.
+Pháo hoa
+Một chùm pháo hoa rực rỡ cho mỗi nốt. Không cần nếu bé không nhìn thấy màn hình.
+Tên nốt trên phím
+Hiện C D E F G A B trên mỗi phím, để cùng nhau học nốt nhạc.
+Khóa cả chuột và bàn di chuột
+Nên dùng trên máy tính xách tay. Khi đó dừng bằng cách gõ quitpiano.
+Đã kết nối bàn phím
+Bé chơi trên bàn phím, mỗi phím một nốt, như trên máy tính.
+Không có bàn phím
+Bé chạm vào các phím lớn nhiều màu trên màn hình. Kết nối bàn phím để chơi trên đó.
+Mash Piano cũng miễn phí cho Mac và Windows, nơi bé chơi trên bàn phím máy tính thật và toàn bộ bàn phím được khóa.
+Tải về cho Mac và Windows
+`)
 
-// textsZhHans are the messages without arguments in zh-Hans.
-var textsZhHans = i18n.NewTexts(""+
-	"Mash Piano"+
-	"宝宝钢琴"+
-	"开始后会全屏，并接管整块键盘：宝宝随便按都只会弹出好听的钢琴声，不会退出、切换程序或触发系统快捷键。每个键都有自己的音，左下最低，右上最高。"+
-	"家长退出：用鼠标在屏幕右上角按住不放 3 秒，或在键盘上输入 quitpiano。"+
-	"家长退出：在键盘上输入 quitpiano。"+
-	"锁住键盘需要“辅助功能”权限。请打开设置，打开“Mash Piano”的开关，打开后这里会自动变绿。"+
-	"已获得权限，可以锁住整块键盘。"+
-	"打开“辅助功能”设置"+
-	"正在载入钢琴……"+
-	"音量"+
-	"开始后键盘上的音量键会被锁住，请先在这里调好。"+
-	"试听"+
-	"当前输出设备无法读取音量（如 HDMI、部分外接音箱），请手动确认音量不要太大。"+
-	"开始弹琴（全屏锁定键盘）"+
-	"有程序开启了“安全键盘输入”（如终端的“安全键盘输入”、正在输入的密码框），这时任何程序都锁不住键盘。请关闭它（或重启电脑）后再开始。"+
-	"无法锁定键盘。请确认已在 系统设置 › 隐私与安全性 › 辅助功能 中打开“Mash Piano”；更新版本后，请先删掉旧条目（−）再重新添加。"+
-	"无法锁定键盘。请关闭 Mash Piano 后重新打开；如果仍然不行，请重启电脑。"+
-	"Ctrl+Alt+Del 任何程序都拦不住；Win+L 在弹琴时会被禁用。"+
-	"家长：在右上角按住 3 秒退出"+
-	"点一下屏幕，或者按一下接上的键盘，都会弹出一个轻柔的钢琴音，所有的音都在同一个音阶里，怎么弹都好听。"+
-	"想让宝宝出不去，请打开“引导式访问”：设置 › 辅助功能 › 引导式访问，然后在弹琴时连按三下侧边按钮。"+
-	"想让宝宝出不去，请固定应用：设置 › 安全 › 应用固定，然后在最近任务里固定“Mash Piano”。"+
-	"开始弹琴"+
-	"音阶"+
-	"五声音阶"+
-	"do re mi sol la，怎么按都好听。"+
-	"全音阶"+
-	"钢琴白键的 do re mi fa sol la si。"+
-	"全部音"+
-	"黑键白键都有，12 个音全用上。"+
-	"彩色烟花"+
-	"每个音放一朵烟花。宝宝看不到屏幕的话不用开。"+
-	"琴键上显示音名"+
-	"在每个琴键上标出 C D E F G A B，陪宝宝一起认音。"+
-	"同时锁住鼠标和触控板"+
-	"笔记本推荐。打开后只能键入 quitpiano 退出。"+
-	"已连接键盘"+
-	"宝宝直接弹键盘，每个键一个音，跟电脑上一样。"+
-	"没有连接键盘"+
-	"宝宝点屏幕上的彩色大按键。接上键盘就改成弹键盘。"+
-	"Mash Piano 也有免费的 Mac 和 Windows 版：宝宝直接拍电脑键盘，整个键盘都会被锁住。"+
-	"下载 Mac 和 Windows 版",
-	[]uint16{
-		10,
-		12,
-		210,
-		97,
-		46,
-		130,
-		45,
-		30,
-		24,
-		6,
-		69,
-		6,
-		110,
-		36,
-		201,
-		184,
-		99,
-		73,
-		39,
-		150,
-		148,
-		128,
-		12,
-		6,
-		12,
-		39,
-		9,
-		40,
-		9,
-		42,
-		12,
-		66,
-		21,
-		65,
-		30,
-		59,
-		15,
-		66,
-		18,
-		72,
-		109,
-		26,
-	})
+// textsZhHans are the messages without arguments in zh-Hans, one a line.
+var textsZhHans = i18n.NewTextLines(`
+Mash Piano
+宝宝钢琴
+开始后会全屏，并接管整块键盘：宝宝随便按都只会弹出好听的钢琴声，不会退出、切换程序或触发系统快捷键。每个键都有自己的音，左下最低，右上最高。
+家长退出：用鼠标在屏幕右上角按住不放 3 秒，或在键盘上输入 quitpiano。
+家长退出：在键盘上输入 quitpiano。
+锁住键盘需要“辅助功能”权限。请打开设置，打开“Mash Piano”的开关，打开后这里会自动变绿。
+已获得权限，可以锁住整块键盘。
+打开“辅助功能”设置
+正在载入钢琴……
+音量
+开始后键盘上的音量键会被锁住，请先在这里调好。
+试听
+当前输出设备无法读取音量（如 HDMI、部分外接音箱），请手动确认音量不要太大。
+开始弹琴（全屏锁定键盘）
+有程序开启了“安全键盘输入”（如终端的“安全键盘输入”、正在输入的密码框），这时任何程序都锁不住键盘。请关闭它（或重启电脑）后再开始。
+无法锁定键盘。请确认已在 系统设置 › 隐私与安全性 › 辅助功能 中打开“Mash Piano”；更新版本后，请先删掉旧条目（−）再重新添加。
+无法锁定键盘。请关闭 Mash Piano 后重新打开；如果仍然不行，请重启电脑。
+Ctrl+Alt+Del 任何程序都拦不住；Win+L 在弹琴时会被禁用。
+家长：在右上角按住 3 秒退出
+点一下屏幕，或者按一下接上的键盘，都会弹出一个轻柔的钢琴音，所有的音都在同一个音阶里，怎么弹都好听。
+想让宝宝出不去，请打开“引导式访问”：设置 › 辅助功能 › 引导式访问，然后在弹琴时连按三下侧边按钮。
+想让宝宝出不去，请固定应用：设置 › 安全 › 应用固定，然后在最近任务里固定“Mash Piano”。
+开始弹琴
+音阶
+五声音阶
+do re mi sol la，怎么按都好听。
+全音阶
+钢琴白键的 do re mi fa sol la si。
+全部音
+黑键白键都有，12 个音全用上。
+彩色烟花
+每个音放一朵烟花。宝宝看不到屏幕的话不用开。
+琴键上显示音名
+在每个琴键上标出 C D E F G A B，陪宝宝一起认音。
+同时锁住鼠标和触控板
+笔记本推荐。打开后只能键入 quitpiano 退出。
+已连接键盘
+宝宝直接弹键盘，每个键一个音，跟电脑上一样。
+没有连接键盘
+宝宝点屏幕上的彩色大按键。接上键盘就改成弹键盘。
+Mash Piano 也有免费的 Mac 和 Windows 版：宝宝直接拍电脑键盘，整个键盘都会被锁住。
+下载 Mac 和 Windows 版
+`)
 
-// textsZhHant are the messages without arguments in zh-Hant.
-var textsZhHant = i18n.NewTexts(""+
-	"Mash Piano"+
-	"寶寶鋼琴"+
-	"開始後會全螢幕，並接管整個鍵盤：寶寶隨便按都只會彈出好聽的鋼琴聲，不會退出、切換程式或觸發系統快捷鍵。每個鍵都有自己的音，左下最低，右上最高。"+
-	"家長退出：用滑鼠在螢幕右上角按住不放 3 秒，或在鍵盤上輸入 quitpiano。"+
-	"家長退出：在鍵盤上輸入 quitpiano。"+
-	"鎖住鍵盤需要「輔助使用」權限。請打開設定，開啟「Mash Piano」的開關，開啟後這裡會自動變綠。"+
-	"已取得權限，可以鎖住整個鍵盤。"+
-	"打開「輔助使用」設定"+
-	"正在載入鋼琴……"+
-	"音量"+
-	"開始後鍵盤上的音量鍵會被鎖住，請先在這裡調好。"+
-	"試聽"+
-	"目前的輸出裝置無法讀取音量（如 HDMI、部分外接喇叭），請自行確認音量不要太大。"+
-	"開始彈琴（全螢幕鎖定鍵盤）"+
-	"有程式開啟了「安全鍵盤輸入」（如終端機的「安全鍵盤輸入」、正在輸入的密碼欄），這時任何程式都鎖不住鍵盤。請關閉它（或重新開機）後再開始。"+
-	"無法鎖定鍵盤。請確認已在 系統設定 › 隱私權與安全性 › 輔助使用 中開啟「Mash Piano」；更新版本後，請先刪除舊項目（−）再重新加入。"+
-	"無法鎖定鍵盤。請關閉 Mash Piano 後重新開啟；如果仍然不行，請重新啟動電腦。"+
-	"Ctrl+Alt+Del 任何程式都擋不住；Win+L 在彈琴時會被停用。"+
-	"家長：在右上角按住 3 秒退出"+
-	"點一下螢幕，或按一下接上的鍵盤，都會彈出一個輕柔的鋼琴音，所有的音都在同一個音階裡，怎麼彈都好聽。"+
-	"想讓寶寶出不去，請開啟「引導使用模式」：設定 › 輔助使用 › 引導使用模式，然後在彈琴時連按三下側邊按鈕。"+
-	"想讓寶寶出不去，請固定應用程式：設定 › 安全性 › 應用程式固定，然後在最近使用的應用程式中固定「Mash Piano」。"+
-	"開始彈琴"+
-	"音階"+
-	"五聲音階"+
-	"do re mi sol la，怎麼按都好聽。"+
-	"七聲音階"+
-	"鋼琴白鍵的 do re mi fa sol la si。"+
-	"全部的音"+
-	"黑鍵白鍵都有，12 個音全用上。"+
-	"彩色煙火"+
-	"每個音放一朵煙火。寶寶看不到螢幕的話不用開。"+
-	"琴鍵上顯示音名"+
-	"在每個琴鍵上標出 C D E F G A B，陪寶寶一起認音。"+
-	"同時鎖住滑鼠和觸控板"+
-	"筆電建議開啟。開啟後只能輸入 quitpiano 退出。"+
-	"已連接鍵盤"+
-	"寶寶直接彈鍵盤，每個鍵一個音，跟電腦上一樣。"+
-	"沒有連接鍵盤"+
-	"寶寶點螢幕上的彩色大按鍵。接上鍵盤就改成彈鍵盤。"+
-	"Mash Piano 也有免費的 Mac 和 Windows 版：寶寶直接拍電腦鍵盤，整個鍵盤都會被鎖住。"+
-	"下載 Mac 和 Windows 版",
-	[]uint16{
-		10,
-		12,
-		213,
-		97,
-		46,
-		130,
-		45,
-		30,
-		24,
-		6,
-		69,
-		6,
-		113,
-		39,
-		204,
-		187,
-		105,
-		73,
-		39,
-		147,
-		154,
-		158,
-		12,
-		6,
-		12,
-		39,
-		12,
-		40,
-		12,
-		42,
-		12,
-		66,
-		21,
-		65,
-		30,
-		62,
-		15,
-		66,
-		18,
-		72,
-		109,
-		26,
-	})
+// textsZhHant are the messages without arguments in zh-Hant, one a line.
+var textsZhHant = i18n.NewTextLines(`
+Mash Piano
+寶寶鋼琴
+開始後會全螢幕，並接管整個鍵盤：寶寶隨便按都只會彈出好聽的鋼琴聲，不會退出、切換程式或觸發系統快捷鍵。每個鍵都有自己的音，左下最低，右上最高。
+家長退出：用滑鼠在螢幕右上角按住不放 3 秒，或在鍵盤上輸入 quitpiano。
+家長退出：在鍵盤上輸入 quitpiano。
+鎖住鍵盤需要「輔助使用」權限。請打開設定，開啟「Mash Piano」的開關，開啟後這裡會自動變綠。
+已取得權限，可以鎖住整個鍵盤。
+打開「輔助使用」設定
+正在載入鋼琴……
+音量
+開始後鍵盤上的音量鍵會被鎖住，請先在這裡調好。
+試聽
+目前的輸出裝置無法讀取音量（如 HDMI、部分外接喇叭），請自行確認音量不要太大。
+開始彈琴（全螢幕鎖定鍵盤）
+有程式開啟了「安全鍵盤輸入」（如終端機的「安全鍵盤輸入」、正在輸入的密碼欄），這時任何程式都鎖不住鍵盤。請關閉它（或重新開機）後再開始。
+無法鎖定鍵盤。請確認已在 系統設定 › 隱私權與安全性 › 輔助使用 中開啟「Mash Piano」；更新版本後，請先刪除舊項目（−）再重新加入。
+無法鎖定鍵盤。請關閉 Mash Piano 後重新開啟；如果仍然不行，請重新啟動電腦。
+Ctrl+Alt+Del 任何程式都擋不住；Win+L 在彈琴時會被停用。
+家長：在右上角按住 3 秒退出
+點一下螢幕，或按一下接上的鍵盤，都會彈出一個輕柔的鋼琴音，所有的音都在同一個音階裡，怎麼彈都好聽。
+想讓寶寶出不去，請開啟「引導使用模式」：設定 › 輔助使用 › 引導使用模式，然後在彈琴時連按三下側邊按鈕。
+想讓寶寶出不去，請固定應用程式：設定 › 安全性 › 應用程式固定，然後在最近使用的應用程式中固定「Mash Piano」。
+開始彈琴
+音階
+五聲音階
+do re mi sol la，怎麼按都好聽。
+七聲音階
+鋼琴白鍵的 do re mi fa sol la si。
+全部的音
+黑鍵白鍵都有，12 個音全用上。
+彩色煙火
+每個音放一朵煙火。寶寶看不到螢幕的話不用開。
+琴鍵上顯示音名
+在每個琴鍵上標出 C D E F G A B，陪寶寶一起認音。
+同時鎖住滑鼠和觸控板
+筆電建議開啟。開啟後只能輸入 quitpiano 退出。
+已連接鍵盤
+寶寶直接彈鍵盤，每個鍵一個音，跟電腦上一樣。
+沒有連接鍵盤
+寶寶點螢幕上的彩色大按鍵。接上鍵盤就改成彈鍵盤。
+Mash Piano 也有免費的 Mac 和 Windows 版：寶寶直接拍電腦鍵盤，整個鍵盤都會被鎖住。
+下載 Mac 和 Windows 版
+`)
 
 // texts returns the messages without arguments in lang, nil for a
 // language the catalog lacks.
@@ -3135,19 +2078,40 @@ func texts(lang string) *i18n.Texts {
 
 // suppliedTexts are the messages without arguments other packages
 // supply, by language and index.
-var suppliedTexts = map[string]*[numTexts]string{}
+var suppliedTexts atomic.Pointer[map[string]*[numTexts]string]
 
 // text says the message without arguments at i in the language of msgs,
 // else of the languages it falls back to, else of the source.
+//
+//go:noinline
 func (msgs Messages) text(i int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, textsEn.At(i))
 	}
+	st := suppliedTexts.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if t := suppliedTexts[lang]; t != nil && t[i] != "" {
-			return t[i]
-		}
-		if lang == "" {
+		if lang != "" {
+			if msgs.overlay != nil {
+				if s, ok := msgs.overlay.Text(lang, keyOfText[i]); ok {
+					return s
+				}
+			}
+			if st != nil {
+				if t := (*st)[lang]; t != nil && t[i] != "" {
+					return t[i]
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if s, ok := msgs.overlay.Text(Source, keyOfText[i]); ok {
+					return s
+				}
+			}
+			if st != nil {
+				if t := (*st)[Source]; t != nil && t[i] != "" {
+					return t[i]
+				}
+			}
 			return textsEn.At(i)
 		}
 		if t := texts(lang); t != nil {
@@ -3158,23 +2122,54 @@ func (msgs Messages) text(i int) string {
 	}
 }
 
+// textFor says the message without arguments at i in the language the app
+// shows under cx.
+//
+//go:noinline
+func textFor(cx *core.Scope, i int) string {
+	overlay := Catalog.Overlay(cx)
+	return Messages{lang: Catalog.MatchFor(cx, i18n.Language(cx)), overlay: overlay}.text(i)
+}
+
+// Register the catalog's message schema for runtime partial merges.
+func init() {
+	Catalog.Define(keyOfText[:],
+		i18n.MessageSpec{Key: "soundFailed", Params: []i18n.Param{{Name: "error", Kind: i18n.ParamString}}},
+		i18n.MessageSpec{Key: "systemVolumeOver", Params: []i18n.Param{{Name: "percent", Kind: i18n.ParamInt}, {Name: "cap", Kind: i18n.ParamInt}}},
+		i18n.MessageSpec{Key: "systemVolumeOk", Params: []i18n.Param{{Name: "percent", Kind: i18n.ParamInt}, {Name: "cap", Kind: i18n.ParamInt}}},
+	)
+}
+
 // Supply adds the messages t has in lang to the catalog, over its own.
 // nsgo writes the calls, in the package that supplies them, which runs
 // them as it initializes.
 func Supply(lang string, t Translation) {
+	supplyMu.Lock()
+	defer supplyMu.Unlock()
 	if len(t.Texts) > 0 {
-		st := suppliedTexts[lang]
-		if st == nil {
-			st = new([numTexts]string)
-			suppliedTexts[lang] = st
+		next := map[string]*[numTexts]string{}
+		if old := suppliedTexts.Load(); old != nil {
+			next = make(map[string]*[numTexts]string, len(*old)+1)
+			maps.Copy(next, *old)
+		}
+		var st [numTexts]string
+		if prev := next[lang]; prev != nil {
+			st = *prev
 		}
 		for i, key := range keyOfText {
 			if s, ok := t.Texts[key]; ok {
 				st[i] = s
 			}
 		}
+		next[lang] = &st
+		suppliedTexts.Store(&next)
 	}
-	s := supplied[lang]
+	next := map[string]Translation{}
+	if old := supplied.Load(); old != nil {
+		next = make(map[string]Translation, len(*old)+1)
+		maps.Copy(next, *old)
+	}
+	s := next[lang]
 	if t.SoundFailed != nil {
 		s.SoundFailed = t.SoundFailed
 	}
@@ -3184,7 +2179,8 @@ func Supply(lang string, t Translation) {
 	if t.SystemVolumeOk != nil {
 		s.SystemVolumeOk = t.SystemVolumeOk
 	}
-	supplied[lang] = s
+	next[lang] = s
+	supplied.Store(&next)
 	Catalog.Add(lang)
 }
 
@@ -3201,63 +2197,63 @@ func (msgs Messages) arg(s string) string {
 // in the language the app shows under cx.
 //
 // The app's name, which its packages list it under.
-func AppName(cx *core.Scope) string { return For(cx).AppName() }
+func AppName(cx *core.Scope) string { return textFor(cx, textAppName) }
 
 // AppName is the package's AppName in the language of msgs.
 func (msgs Messages) AppName() string { return msgs.text(textAppName) }
 
 // Title says "Mash Piano"
 // in the language the app shows under cx.
-func Title(cx *core.Scope) string { return For(cx).Title() }
+func Title(cx *core.Scope) string { return textFor(cx, textTitle) }
 
 // Title is the package's Title in the language of msgs.
 func (msgs Messages) Title() string { return msgs.text(textTitle) }
 
 // DesktopIntro says "Once started, the piano fills the screen and takes the whole keyboard. Whatever the baby presses plays a gentle piano note, and nothing quits, switches apps or opens system shortcuts. Every key has its own note, low at the bottom left and high at the top right."
 // in the language the app shows under cx.
-func DesktopIntro(cx *core.Scope) string { return For(cx).DesktopIntro() }
+func DesktopIntro(cx *core.Scope) string { return textFor(cx, textDesktopIntro) }
 
 // DesktopIntro is the package's DesktopIntro in the language of msgs.
 func (msgs Messages) DesktopIntro() string { return msgs.text(textDesktopIntro) }
 
 // ExitHow says "To stop: hold the mouse in the screen's top-right corner for 3 seconds, or type quitpiano on the keyboard."
 // in the language the app shows under cx.
-func ExitHow(cx *core.Scope) string { return For(cx).ExitHow() }
+func ExitHow(cx *core.Scope) string { return textFor(cx, textExitHow) }
 
 // ExitHow is the package's ExitHow in the language of msgs.
 func (msgs Messages) ExitHow() string { return msgs.text(textExitHow) }
 
 // ExitHowTyped says "To stop: type quitpiano on the keyboard."
 // in the language the app shows under cx.
-func ExitHowTyped(cx *core.Scope) string { return For(cx).ExitHowTyped() }
+func ExitHowTyped(cx *core.Scope) string { return textFor(cx, textExitHowTyped) }
 
 // ExitHowTyped is the package's ExitHowTyped in the language of msgs.
 func (msgs Messages) ExitHowTyped() string { return msgs.text(textExitHowTyped) }
 
 // PermissionMissing says "The piano needs the Accessibility permission to take the keyboard. Open the setting and switch Mash Piano on; this line turns green by itself."
 // in the language the app shows under cx.
-func PermissionMissing(cx *core.Scope) string { return For(cx).PermissionMissing() }
+func PermissionMissing(cx *core.Scope) string { return textFor(cx, textPermissionMissing) }
 
 // PermissionMissing is the package's PermissionMissing in the language of msgs.
 func (msgs Messages) PermissionMissing() string { return msgs.text(textPermissionMissing) }
 
 // PermissionGranted says "The piano may take the whole keyboard."
 // in the language the app shows under cx.
-func PermissionGranted(cx *core.Scope) string { return For(cx).PermissionGranted() }
+func PermissionGranted(cx *core.Scope) string { return textFor(cx, textPermissionGranted) }
 
 // PermissionGranted is the package's PermissionGranted in the language of msgs.
 func (msgs Messages) PermissionGranted() string { return msgs.text(textPermissionGranted) }
 
 // OpenSettings says "Open Accessibility settings"
 // in the language the app shows under cx.
-func OpenSettings(cx *core.Scope) string { return For(cx).OpenSettings() }
+func OpenSettings(cx *core.Scope) string { return textFor(cx, textOpenSettings) }
 
 // OpenSettings is the package's OpenSettings in the language of msgs.
 func (msgs Messages) OpenSettings() string { return msgs.text(textOpenSettings) }
 
 // SoundLoading says "Loading the piano…"
 // in the language the app shows under cx.
-func SoundLoading(cx *core.Scope) string { return For(cx).SoundLoading() }
+func SoundLoading(cx *core.Scope) string { return textFor(cx, textSoundLoading) }
 
 // SoundLoading is the package's SoundLoading in the language of msgs.
 func (msgs Messages) SoundLoading() string { return msgs.text(textSoundLoading) }
@@ -3271,9 +2267,30 @@ func (msgs Messages) SoundFailed(error_ string) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SoundFailed(error_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SoundFailed; f != nil {
-			return f(error_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "soundFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SoundFailed; f != nil {
+					return f(error_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "soundFailed", error_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SoundFailed; f != nil {
+					return f(error_)
+				}
+			}
 		}
 		switch lang {
 		case "", "en":
@@ -3332,21 +2349,21 @@ func (msgs Messages) SoundFailed(error_ string) string {
 
 // Volume says "Volume"
 // in the language the app shows under cx.
-func Volume(cx *core.Scope) string { return For(cx).Volume() }
+func Volume(cx *core.Scope) string { return textFor(cx, textVolume) }
 
 // Volume is the package's Volume in the language of msgs.
 func (msgs Messages) Volume() string { return msgs.text(textVolume) }
 
 // VolumeLocked says "The keyboard's volume keys are locked while the baby plays, so set it here first."
 // in the language the app shows under cx.
-func VolumeLocked(cx *core.Scope) string { return For(cx).VolumeLocked() }
+func VolumeLocked(cx *core.Scope) string { return textFor(cx, textVolumeLocked) }
 
 // VolumeLocked is the package's VolumeLocked in the language of msgs.
 func (msgs Messages) VolumeLocked() string { return msgs.text(textVolumeLocked) }
 
 // TryIt says "Try it"
 // in the language the app shows under cx.
-func TryIt(cx *core.Scope) string { return For(cx).TryIt() }
+func TryIt(cx *core.Scope) string { return textFor(cx, textTryIt) }
 
 // TryIt is the package's TryIt in the language of msgs.
 func (msgs Messages) TryIt() string { return msgs.text(textTryIt) }
@@ -3362,9 +2379,30 @@ func (msgs Messages) SystemVolumeOver(percent int, cap_ int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SystemVolumeOver(percent, cap_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SystemVolumeOver; f != nil {
-			return f(percent, cap_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "systemVolumeOver", percent, cap_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SystemVolumeOver; f != nil {
+					return f(percent, cap_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "systemVolumeOver", percent, cap_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SystemVolumeOver; f != nil {
+					return f(percent, cap_)
+				}
+			}
 		}
 		switch lang {
 		case "", "en":
@@ -3432,9 +2470,30 @@ func (msgs Messages) SystemVolumeOk(percent int, cap_ int) string {
 	if i18n.IsPseudo(msgs.lang) {
 		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SystemVolumeOk(percent, cap_))
 	}
+	s := supplied.Load()
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SystemVolumeOk; f != nil {
-			return f(percent, cap_)
+		if lang != "" {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(lang, msgs.hc, "systemVolumeOk", percent, cap_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[lang].SystemVolumeOk; f != nil {
+					return f(percent, cap_)
+				}
+			}
+		} else {
+			if msgs.overlay != nil {
+				if t, ok := msgs.overlay.Format(Source, msgs.hc, "systemVolumeOk", percent, cap_); ok {
+					return t
+				}
+			}
+			if s != nil {
+				if f := (*s)[Source].SystemVolumeOk; f != nil {
+					return f(percent, cap_)
+				}
+			}
 		}
 		switch lang {
 		case "", "en":
@@ -3493,210 +2552,210 @@ func (msgs Messages) SystemVolumeOk(percent int, cap_ int) string {
 
 // SystemVolumeUnknown says "This output's volume cannot be read, as with HDMI and some speakers. Check it is not too loud."
 // in the language the app shows under cx.
-func SystemVolumeUnknown(cx *core.Scope) string { return For(cx).SystemVolumeUnknown() }
+func SystemVolumeUnknown(cx *core.Scope) string { return textFor(cx, textSystemVolumeUnknown) }
 
 // SystemVolumeUnknown is the package's SystemVolumeUnknown in the language of msgs.
 func (msgs Messages) SystemVolumeUnknown() string { return msgs.text(textSystemVolumeUnknown) }
 
 // Start says "Start playing (full screen, keyboard locked)"
 // in the language the app shows under cx.
-func Start(cx *core.Scope) string { return For(cx).Start() }
+func Start(cx *core.Scope) string { return textFor(cx, textStart) }
 
 // Start is the package's Start in the language of msgs.
 func (msgs Messages) Start() string { return msgs.text(textStart) }
 
 // SecureInput says "Another app turned on secure keyboard entry, such as Terminal's Secure Keyboard Entry or a password field, and no app can lock the keyboard through it. Turn it off, or restart the computer, then start again."
 // in the language the app shows under cx.
-func SecureInput(cx *core.Scope) string { return For(cx).SecureInput() }
+func SecureInput(cx *core.Scope) string { return textFor(cx, textSecureInput) }
 
 // SecureInput is the package's SecureInput in the language of msgs.
 func (msgs Messages) SecureInput() string { return msgs.text(textSecureInput) }
 
 // LockFailed says "The keyboard could not be locked. Check that Mash Piano is switched on in System Settings › Privacy & Security › Accessibility; after an update, remove its old entry (−) and add it again."
 // in the language the app shows under cx.
-func LockFailed(cx *core.Scope) string { return For(cx).LockFailed() }
+func LockFailed(cx *core.Scope) string { return textFor(cx, textLockFailed) }
 
 // LockFailed is the package's LockFailed in the language of msgs.
 func (msgs Messages) LockFailed() string { return msgs.text(textLockFailed) }
 
 // LockFailedWindows says "The keyboard could not be locked. Close Mash Piano and open it again; if it still fails, restart the computer."
 // in the language the app shows under cx.
-func LockFailedWindows(cx *core.Scope) string { return For(cx).LockFailedWindows() }
+func LockFailedWindows(cx *core.Scope) string { return textFor(cx, textLockFailedWindows) }
 
 // LockFailedWindows is the package's LockFailedWindows in the language of msgs.
 func (msgs Messages) LockFailedWindows() string { return msgs.text(textLockFailedWindows) }
 
 // WindowsLimits says "Ctrl+Alt+Del cannot be blocked by any app; Win+L is blocked while the baby plays."
 // in the language the app shows under cx.
-func WindowsLimits(cx *core.Scope) string { return For(cx).WindowsLimits() }
+func WindowsLimits(cx *core.Scope) string { return textFor(cx, textWindowsLimits) }
 
 // WindowsLimits is the package's WindowsLimits in the language of msgs.
 func (msgs Messages) WindowsLimits() string { return msgs.text(textWindowsLimits) }
 
 // CornerHint says "Parents: hold the top-right corner for 3 seconds to stop"
 // in the language the app shows under cx.
-func CornerHint(cx *core.Scope) string { return For(cx).CornerHint() }
+func CornerHint(cx *core.Scope) string { return textFor(cx, textCornerHint) }
 
 // CornerHint is the package's CornerHint in the language of msgs.
 func (msgs Messages) CornerHint() string { return msgs.text(textCornerHint) }
 
 // TouchIntro says "Every tap, or every key on an attached keyboard, plays a gentle piano note, all in a scale that always sounds well together."
 // in the language the app shows under cx.
-func TouchIntro(cx *core.Scope) string { return For(cx).TouchIntro() }
+func TouchIntro(cx *core.Scope) string { return textFor(cx, textTouchIntro) }
 
 // TouchIntro is the package's TouchIntro in the language of msgs.
 func (msgs Messages) TouchIntro() string { return msgs.text(textTouchIntro) }
 
 // TouchLockIOS says "To keep the baby in the piano, turn on Guided Access: Settings › Accessibility › Guided Access, then triple-click the side button while the piano plays."
 // in the language the app shows under cx.
-func TouchLockIOS(cx *core.Scope) string { return For(cx).TouchLockIOS() }
+func TouchLockIOS(cx *core.Scope) string { return textFor(cx, textTouchLockIOS) }
 
 // TouchLockIOS is the package's TouchLockIOS in the language of msgs.
 func (msgs Messages) TouchLockIOS() string { return msgs.text(textTouchLockIOS) }
 
 // TouchLockAndroid says "To keep the baby in the piano, pin it: Settings › Security › App pinning, then pin Mash Piano from the recent apps."
 // in the language the app shows under cx.
-func TouchLockAndroid(cx *core.Scope) string { return For(cx).TouchLockAndroid() }
+func TouchLockAndroid(cx *core.Scope) string { return textFor(cx, textTouchLockAndroid) }
 
 // TouchLockAndroid is the package's TouchLockAndroid in the language of msgs.
 func (msgs Messages) TouchLockAndroid() string { return msgs.text(textTouchLockAndroid) }
 
 // TouchStart says "Start playing"
 // in the language the app shows under cx.
-func TouchStart(cx *core.Scope) string { return For(cx).TouchStart() }
+func TouchStart(cx *core.Scope) string { return textFor(cx, textTouchStart) }
 
 // TouchStart is the package's TouchStart in the language of msgs.
 func (msgs Messages) TouchStart() string { return msgs.text(textTouchStart) }
 
 // Scale says "Notes"
 // in the language the app shows under cx.
-func Scale(cx *core.Scope) string { return For(cx).Scale() }
+func Scale(cx *core.Scope) string { return textFor(cx, textScale) }
 
 // Scale is the package's Scale in the language of msgs.
 func (msgs Messages) Scale() string { return msgs.text(textScale) }
 
 // ScalePentatonic says "Five notes"
 // in the language the app shows under cx.
-func ScalePentatonic(cx *core.Scope) string { return For(cx).ScalePentatonic() }
+func ScalePentatonic(cx *core.Scope) string { return textFor(cx, textScalePentatonic) }
 
 // ScalePentatonic is the package's ScalePentatonic in the language of msgs.
 func (msgs Messages) ScalePentatonic() string { return msgs.text(textScalePentatonic) }
 
 // ScalePentatonicNote says "Do re mi sol la. Always sounds lovely."
 // in the language the app shows under cx.
-func ScalePentatonicNote(cx *core.Scope) string { return For(cx).ScalePentatonicNote() }
+func ScalePentatonicNote(cx *core.Scope) string { return textFor(cx, textScalePentatonicNote) }
 
 // ScalePentatonicNote is the package's ScalePentatonicNote in the language of msgs.
 func (msgs Messages) ScalePentatonicNote() string { return msgs.text(textScalePentatonicNote) }
 
 // ScaleMajor says "Seven notes"
 // in the language the app shows under cx.
-func ScaleMajor(cx *core.Scope) string { return For(cx).ScaleMajor() }
+func ScaleMajor(cx *core.Scope) string { return textFor(cx, textScaleMajor) }
 
 // ScaleMajor is the package's ScaleMajor in the language of msgs.
 func (msgs Messages) ScaleMajor() string { return msgs.text(textScaleMajor) }
 
 // ScaleMajorNote says "The white keys, do re mi fa sol la ti."
 // in the language the app shows under cx.
-func ScaleMajorNote(cx *core.Scope) string { return For(cx).ScaleMajorNote() }
+func ScaleMajorNote(cx *core.Scope) string { return textFor(cx, textScaleMajorNote) }
 
 // ScaleMajorNote is the package's ScaleMajorNote in the language of msgs.
 func (msgs Messages) ScaleMajorNote() string { return msgs.text(textScaleMajorNote) }
 
 // ScaleChromatic says "All twelve"
 // in the language the app shows under cx.
-func ScaleChromatic(cx *core.Scope) string { return For(cx).ScaleChromatic() }
+func ScaleChromatic(cx *core.Scope) string { return textFor(cx, textScaleChromatic) }
 
 // ScaleChromatic is the package's ScaleChromatic in the language of msgs.
 func (msgs Messages) ScaleChromatic() string { return msgs.text(textScaleChromatic) }
 
 // ScaleChromaticNote says "White and black keys, every note."
 // in the language the app shows under cx.
-func ScaleChromaticNote(cx *core.Scope) string { return For(cx).ScaleChromaticNote() }
+func ScaleChromaticNote(cx *core.Scope) string { return textFor(cx, textScaleChromaticNote) }
 
 // ScaleChromaticNote is the package's ScaleChromaticNote in the language of msgs.
 func (msgs Messages) ScaleChromaticNote() string { return msgs.text(textScaleChromaticNote) }
 
 // VisualsTitle says "Fireworks"
 // in the language the app shows under cx.
-func VisualsTitle(cx *core.Scope) string { return For(cx).VisualsTitle() }
+func VisualsTitle(cx *core.Scope) string { return textFor(cx, textVisualsTitle) }
 
 // VisualsTitle is the package's VisualsTitle in the language of msgs.
 func (msgs Messages) VisualsTitle() string { return msgs.text(textVisualsTitle) }
 
 // VisualsNote says "A colorful burst for each note. Not needed if the baby cannot see the screen."
 // in the language the app shows under cx.
-func VisualsNote(cx *core.Scope) string { return For(cx).VisualsNote() }
+func VisualsNote(cx *core.Scope) string { return textFor(cx, textVisualsNote) }
 
 // VisualsNote is the package's VisualsNote in the language of msgs.
 func (msgs Messages) VisualsNote() string { return msgs.text(textVisualsNote) }
 
 // NoteNamesTitle says "Note names on the keys"
 // in the language the app shows under cx.
-func NoteNamesTitle(cx *core.Scope) string { return For(cx).NoteNamesTitle() }
+func NoteNamesTitle(cx *core.Scope) string { return textFor(cx, textNoteNamesTitle) }
 
 // NoteNamesTitle is the package's NoteNamesTitle in the language of msgs.
 func (msgs Messages) NoteNamesTitle() string { return msgs.text(textNoteNamesTitle) }
 
 // NoteNamesNote says "Shows C D E F G A B on each key, for learning the notes together."
 // in the language the app shows under cx.
-func NoteNamesNote(cx *core.Scope) string { return For(cx).NoteNamesNote() }
+func NoteNamesNote(cx *core.Scope) string { return textFor(cx, textNoteNamesNote) }
 
 // NoteNamesNote is the package's NoteNamesNote in the language of msgs.
 func (msgs Messages) NoteNamesNote() string { return msgs.text(textNoteNamesNote) }
 
 // LockMouseTitle says "Lock the mouse and trackpad too"
 // in the language the app shows under cx.
-func LockMouseTitle(cx *core.Scope) string { return For(cx).LockMouseTitle() }
+func LockMouseTitle(cx *core.Scope) string { return textFor(cx, textLockMouseTitle) }
 
 // LockMouseTitle is the package's LockMouseTitle in the language of msgs.
 func (msgs Messages) LockMouseTitle() string { return msgs.text(textLockMouseTitle) }
 
 // LockMouseNote says "Recommended on laptops. Then stop by typing quitpiano."
 // in the language the app shows under cx.
-func LockMouseNote(cx *core.Scope) string { return For(cx).LockMouseNote() }
+func LockMouseNote(cx *core.Scope) string { return textFor(cx, textLockMouseNote) }
 
 // LockMouseNote is the package's LockMouseNote in the language of msgs.
 func (msgs Messages) LockMouseNote() string { return msgs.text(textLockMouseNote) }
 
 // KeyboardOn says "Keyboard connected"
 // in the language the app shows under cx.
-func KeyboardOn(cx *core.Scope) string { return For(cx).KeyboardOn() }
+func KeyboardOn(cx *core.Scope) string { return textFor(cx, textKeyboardOn) }
 
 // KeyboardOn is the package's KeyboardOn in the language of msgs.
 func (msgs Messages) KeyboardOn() string { return msgs.text(textKeyboardOn) }
 
 // KeyboardOnNote says "The baby plays the keyboard, every key a note, as on a computer."
 // in the language the app shows under cx.
-func KeyboardOnNote(cx *core.Scope) string { return For(cx).KeyboardOnNote() }
+func KeyboardOnNote(cx *core.Scope) string { return textFor(cx, textKeyboardOnNote) }
 
 // KeyboardOnNote is the package's KeyboardOnNote in the language of msgs.
 func (msgs Messages) KeyboardOnNote() string { return msgs.text(textKeyboardOnNote) }
 
 // KeyboardOff says "No keyboard"
 // in the language the app shows under cx.
-func KeyboardOff(cx *core.Scope) string { return For(cx).KeyboardOff() }
+func KeyboardOff(cx *core.Scope) string { return textFor(cx, textKeyboardOff) }
 
 // KeyboardOff is the package's KeyboardOff in the language of msgs.
 func (msgs Messages) KeyboardOff() string { return msgs.text(textKeyboardOff) }
 
 // KeyboardOffNote says "The baby taps the big colored keys on the screen. Attach a keyboard to play it instead."
 // in the language the app shows under cx.
-func KeyboardOffNote(cx *core.Scope) string { return For(cx).KeyboardOffNote() }
+func KeyboardOffNote(cx *core.Scope) string { return textFor(cx, textKeyboardOffNote) }
 
 // KeyboardOffNote is the package's KeyboardOffNote in the language of msgs.
 func (msgs Messages) KeyboardOffNote() string { return msgs.text(textKeyboardOffNote) }
 
 // DesktopApp says "Mash Piano is also free for Mac and Windows, where the baby plays a real computer keyboard and the whole keyboard is locked."
 // in the language the app shows under cx.
-func DesktopApp(cx *core.Scope) string { return For(cx).DesktopApp() }
+func DesktopApp(cx *core.Scope) string { return textFor(cx, textDesktopApp) }
 
 // DesktopApp is the package's DesktopApp in the language of msgs.
 func (msgs Messages) DesktopApp() string { return msgs.text(textDesktopApp) }
 
 // DesktopAppLink says "Download for Mac and Windows"
 // in the language the app shows under cx.
-func DesktopAppLink(cx *core.Scope) string { return For(cx).DesktopAppLink() }
+func DesktopAppLink(cx *core.Scope) string { return textFor(cx, textDesktopAppLink) }
 
 // DesktopAppLink is the package's DesktopAppLink in the language of msgs.
 func (msgs Messages) DesktopAppLink() string { return msgs.text(textDesktopAppLink) }

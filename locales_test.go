@@ -13,9 +13,9 @@ import (
 // in each language the app speaks, and in a regional locale that falls to
 // one of them: the start button says that language's words.
 func TestEveryLanguageShowsItsSetup(t *testing.T) {
-	locs := append(locales.Catalog.Languages(), "zh-TW", "zh-HK", "pt-PT", "es-MX", "fr-CA", "de-AT", "nb-NO", "no")
+	locs := append(locales.Catalog.Languages(), "zh-TW", "zh-HK", "pt-PT", "es-MX", "fr-CA", "de-AT", "nb-NO", "no", "nn", "iw", "in-ID")
 	for _, loc := range locs {
-		msgs := locales.In(loc)
+		msgs := locales.In(locales.Canonical(loc))
 		if loc != "en" && msgs.Start() == locales.In("en").Start() {
 			t.Errorf("%s: falls to English", loc)
 		}

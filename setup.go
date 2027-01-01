@@ -110,7 +110,7 @@ func (a *app) setupScreen(cx *core.Scope) core.Node {
 		Children: []core.Node{core.Text{
 			ContentFunc: statusText,
 			StyleFunc: func() core.Style {
-				s := ui.TypeBody.Merge(core.Style{FontSize: 14, LineHeight: 20, FontWeight: ui.Semibold, FlexShrink: 1})
+				s := ui.TypeBody.Merge(core.Style{FontSize: 14, LineHeight: 20, FontWeight: ui.Semibold, FlexShrink: core.Shrink(1)})
 				switch {
 				case a.soundErr.Get() != nil || startErr.Get() != nil:
 					s.Color = colors.Danger()
@@ -133,7 +133,7 @@ func (a *app) setupScreen(cx *core.Scope) core.Node {
 	volume := []core.Node{
 		heading(locales.Volume(cx)),
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{
 				cuteSlider{
 					Value: a.settings.volume.Get,
 					OnChange: func(v float64) {
@@ -250,7 +250,7 @@ func (a *app) setupScreen(cx *core.Scope) core.Node {
 	side := func(grow float32, gap core.Points) func() core.Style {
 		return func() core.Style {
 			if wide() {
-				return core.Style{FlexGrow: grow, FlexShrink: 1, FlexBasis: core.Pt(0), Gap: gap}
+				return core.Style{FlexGrow: grow, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), Gap: gap}
 			}
 			return core.Style{Gap: 20}
 		}
@@ -274,14 +274,14 @@ func (a *app) setupScreen(cx *core.Scope) core.Node {
 		// inside it when they are taller.
 		StyleFunc: func() core.Style {
 			t := tn()
-			return core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Overflow: core.Hidden,
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Overflow: core.Hidden,
 				Background: t.paperTop, Gradients: []core.Gradient{core.LinearGradient(180, t.paperTop, t.paperBottom)}}
 		},
 		OnLayout: func(b core.Bounds) { animateTurn(cx, page.GetUntracked(), b.Size); page.Set(b.Size) },
 		Children: []core.Node{core.Scroll{
 			// It scrolls under a finger, a wheel or a trackpad, with no bar.
 			HideIndicator: true,
-			Style:         core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)},
+			Style:         core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 			// Centered when it fits, scrolling when it does not: at least
 			// the page's height, never pinned to it.
 			Children: []core.Node{core.View{
@@ -455,7 +455,7 @@ func toggleRow(cx *core.Scope, svg *core.SVG, tint accent, title, note, id strin
 			Active: &core.Style{Opacity: core.Alpha(0.8)}},
 		Children: []core.Node{
 			badge(cx, svg, tint, 44, 24, 14),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 2}, Children: []core.Node{
 				core.Text{Content: title, StyleFunc: inked(cx, core.Style{FontSize: 15, LineHeight: 20, FontWeight: ui.Semibold})},
 				core.Text{Content: note, StyleFunc: hushed(cx, core.Style{FontSize: 13, LineHeight: 18})},
 			}},
@@ -507,9 +507,9 @@ func keyboardStatus(cx *core.Scope, computer bool, attached func() bool) core.No
 				if on() {
 					c = tonesOf(cx).green
 				}
-				return core.Style{Width: core.Pt(28), Height: core.Pt(28), FlexShrink: 0, Color: c}
+				return core.Style{Width: core.Pt(28), Height: core.Pt(28), FlexShrink: core.NoShrink, Color: c}
 			}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 2}, Children: []core.Node{
 				core.Text{ContentFunc: func() string {
 					if on() {
 						return locales.KeyboardOn(cx)
@@ -543,7 +543,7 @@ func tip(cx *core.Scope, svg *core.SVG, tint accent, fn func() string) core.Node
 	return core.View{StyleFunc: panelStyle(cx),
 		Children: []core.Node{
 			badge(cx, svg, tint, 32, 20, 10),
-			core.Text{ContentFunc: fn, StyleFunc: inked(cx, core.Style{FontSize: 15, LineHeight: 22, FlexShrink: 1, FlexGrow: 1})},
+			core.Text{ContentFunc: fn, StyleFunc: inked(cx, core.Style{FontSize: 15, LineHeight: 22, FlexShrink: core.Shrink(1), FlexGrow: 1})},
 		}}
 }
 
@@ -567,7 +567,7 @@ func desktopTip(cx *core.Scope) core.Node {
 	return core.View{StyleFunc: panelStyle(cx),
 		Children: []core.Node{
 			badge(cx, iconLaptop, accentPurple, 32, 20, 10),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, Gap: 6}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 6}, Children: []core.Node{
 				core.Text{Content: locales.DesktopApp(cx), StyleFunc: inked(cx, core.Style{FontSize: 15, LineHeight: 22})},
 				ui.Link{Text: locales.DesktopAppLink(cx) + " ›", Href: desktopURL, TestID: "desktop",
 					Style: core.Style{FontSize: 15, LineHeight: 22, FontWeight: ui.Semibold}},
