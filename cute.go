@@ -92,6 +92,9 @@ func (s cuteSlider) Render(cx *core.Scope) core.Node {
 		Value:    func() base.SliderValue { return base.SingleValue(s.Value()) },
 		OnChange: func(v base.SliderValue) { s.OnChange(v.End) },
 		Min:      func() float64 { return s.Min }, Max: func() float64 { return s.Max },
+		// base.Slider steps by 1 unless told otherwise, which on a 0.05–0.9
+		// range leaves only the two ends: slide freely instead.
+		Step:  func() float64 { return 0 },
 		Label: s.Label, TestID: s.TestID, ThumbTestID: s.TestID + "-thumb",
 		Style:              core.Style{MinWidth: core.Pt(80), Height: core.Pt(height)},
 		TrackStyle:         core.Style{Height: core.Pct(100)},

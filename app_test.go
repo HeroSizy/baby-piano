@@ -344,3 +344,23 @@ func TestPhonesLinkTheDesktopApp(t *testing.T) {
 		t.Error("the computer app links to itself")
 	}
 }
+
+// TestVolumeSlidesBetweenTheEnds drags the volume's knob a little way and
+// finds the piano a little louder: somewhere between the ends, not snapped
+// to the quietest or the loudest.
+func TestVolumeSlidesBetweenTheEnds(t *testing.T) {
+	app := start(t, &fakeKiosk{supported: true}, onMac)
+	tryVolume := func() float32 {
+		app.Press("id:try")
+		app.Advance(time.Second)
+		s := app.Sounds[15] // C4, the chord's first note
+		return s.Plays[len(s.Plays)-1].Volume
+	}
+	before := tryVolume() // at the default, 0.45
+	app.Drag("id:volume-thumb", core.Point{X: 20})
+	app.Settle()
+	v := 0.45 * tryVolume() / before
+	if v <= 0.46 || v >= 0.85 {
+		t.Errorf("after a short drag the volume is %.2f, want a little above 0.45", v)
+	}
+}
