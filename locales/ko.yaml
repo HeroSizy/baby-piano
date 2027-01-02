@@ -33,6 +33,8 @@ scaleChromatic: "열두 음 모두"
 scaleChromaticNote: "흰 건반과 검은 건반, 모든 음."
 visualsTitle: "불꽃놀이"
 visualsNote: "음마다 알록달록한 불꽃. 아기가 화면을 볼 수 없다면 필요 없습니다."
+magicTitle: "마법 멜로디"
+magicNote: "아기가 어디를 눌러도 동요의 다음 음이 나와서, 마구 두드려도 노래가 됩니다."
 noteNamesTitle: 건반에 음 이름 표시
 noteNamesNote: 건반마다 C D E F G A B를 보여 줘요. 함께 음을 익힐 때 켜세요.
 lockMouseTitle: "마우스와 트랙패드도 잠그기"

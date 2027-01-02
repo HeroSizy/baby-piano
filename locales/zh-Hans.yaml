@@ -33,6 +33,8 @@ scaleChromatic: 全部音
 scaleChromaticNote: 黑键白键都有，12 个音全用上。
 visualsTitle: 彩色烟花
 visualsNote: 每个音放一朵烟花。宝宝看不到屏幕的话不用开。
+magicTitle: "魔法旋律"
+magicNote: "宝宝按哪里都会弹出儿歌的下一个音，乱拍也像在弹曲子。"
 noteNamesTitle: 琴键上显示音名
 noteNamesNote: 在每个琴键上标出 C D E F G A B，陪宝宝一起认音。
 lockMouseTitle: 同时锁住鼠标和触控板

@@ -33,6 +33,8 @@ scaleChromatic: "Todas as doze"
 scaleChromaticNote: "Teclas brancas e pretas, todas as notas."
 visualsTitle: "Fogos de artifício"
 visualsNote: "Uma explosão colorida a cada nota. Não precisa se o bebê não vê a tela."
+magicTitle: "Melodia mágica"
+magicNote: "O que o bebê apertar toca a próxima nota de uma cantiga infantil, então até batendo à toa sai uma música."
 noteNamesTitle: Nomes das notas nas teclas
 noteNamesNote: Mostra C D E F G A B em cada tecla, para aprender as notas juntos.
 lockMouseTitle: "Bloquear também o mouse e o trackpad"

@@ -44,7 +44,9 @@ type settings struct {
 	visuals   *core.Persisted[bool]
 	// noteNames is whether the touch keys show their notes' letters.
 	noteNames *core.Persisted[bool]
-	scale     *core.Persisted[piano.Scale]
+	// magic is the magic melody: every press plays a nursery song's next note.
+	magic *core.Persisted[bool]
+	scale *core.Persisted[piano.Scale]
 }
 
 func loadSettings(cx *core.Scope) settings {
@@ -53,6 +55,7 @@ func loadSettings(cx *core.Scope) settings {
 		lockMouse: core.NewPersisted(cx, "lockMouse", false, core.PersistOptions{}),
 		visuals:   core.NewPersisted(cx, "showVisuals", false, core.PersistOptions{}),
 		noteNames: core.NewPersisted(cx, "showNoteNames", false, core.PersistOptions{}),
+		magic:     core.NewPersisted(cx, "magicMelody", false, core.PersistOptions{}),
 		scale:     core.NewPersisted(cx, "scale", piano.Pentatonic, core.PersistOptions{}),
 	}
 }
@@ -81,6 +84,12 @@ type app struct {
 	tapAt func(at core.Point)
 	exit  piano.ExitSequence
 	stop  []func()
+	// hand tells a key from a whole hand, melody is the magic melody's
+	// place in its songs, and handRoot is the pitch the hand's first key played,
+	// which a palm's chord is built on.
+	hand     piano.Hand
+	melody   piano.Melody
+	handRoot int
 }
 
 // newRoot is the app on lock: the parents' setup, then the piano.
@@ -191,14 +200,21 @@ func (a *app) tick(session int) {
 }
 
 // key plays the key named name, which typed text, unless it completes the
-// parents' exit word.
+// parents' exit word: the space bar and return their toys, any other key
+// its note.
 func (a *app) key(name, text string) {
 	if a.exit.Feed(text, a.cx.Now()) {
 		a.leave()
 		return
 	}
 	i := piano.NoteForKey(name)
-	if a.play(i) && a.burst != nil {
+	sounded := false
+	if isToy, ok := a.toy(name); isToy {
+		sounded = ok
+	} else {
+		sounded = a.hit(i)
+	}
+	if sounded && a.burst != nil {
 		a.burst(i)
 	}
 }

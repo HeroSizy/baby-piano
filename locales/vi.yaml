@@ -33,6 +33,8 @@ scaleChromatic: "Đủ mười hai"
 scaleChromaticNote: "Phím trắng và phím đen, mọi nốt."
 visualsTitle: "Pháo hoa"
 visualsNote: "Một chùm pháo hoa rực rỡ cho mỗi nốt. Không cần nếu bé không nhìn thấy màn hình."
+magicTitle: "Giai điệu thần kỳ"
+magicNote: "Bé bấm vào đâu cũng phát nốt tiếp theo của một bài hát thiếu nhi, nên gõ lung tung cũng thành giai điệu."
 noteNamesTitle: Tên nốt trên phím
 noteNamesNote: Hiện C D E F G A B trên mỗi phím, để cùng nhau học nốt nhạc.
 lockMouseTitle: "Khóa cả chuột và bàn di chuột"

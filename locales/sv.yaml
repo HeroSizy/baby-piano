@@ -33,6 +33,8 @@ scaleChromatic: "Alla tolv"
 scaleChromaticNote: "Vita och svarta tangenter, varje ton."
 visualsTitle: "Fyrverkeri"
 visualsNote: "En färgglad explosion för varje ton. Behövs inte om bebisen inte ser skärmen."
+magicTitle: "Magisk melodi"
+magicNote: "Vad bebisen än trycker på spelas nästa ton i en barnvisa, så även vilt bankande blir en melodi."
 noteNamesTitle: Notnamn på tangenterna
 noteNamesNote: Visar C D E F G A B på varje tangent, så att ni kan lära er tonerna tillsammans.
 lockMouseTitle: "Lås även mus och styrplatta"

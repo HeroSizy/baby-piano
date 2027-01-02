@@ -60,7 +60,7 @@ func (a *app) touchKeys(cx *core.Scope, burst func(note int, at core.Point)) cor
 		return octave*cols + col
 	}
 	press := func(k int, at core.Point) {
-		if k < 0 || !a.play(first+k) {
+		if k < 0 || !a.hit(first+k) {
 			return
 		}
 		glows[k].Set(1)

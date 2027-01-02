@@ -188,6 +188,7 @@ func (a *app) setupScreen(cx *core.Scope) core.Node {
 	if computer {
 		card = append(card, toggleRow(cx, iconMouse, accentBlue, locales.LockMouseTitle(cx), locales.LockMouseNote(cx), "lockMouse", a.settings.lockMouse))
 	}
+	card = append(card, toggleRow(cx, iconWand, accentGreen, locales.MagicTitle(cx), locales.MagicNote(cx), "magic", a.settings.magic))
 	card = append(card, toggleRow(cx, iconFirework, accentCoral, locales.VisualsTitle(cx), locales.VisualsNote(cx), "visuals", a.settings.visuals))
 	if !computer {
 		// Only the touch keys are on the screen to letter.

@@ -33,6 +33,8 @@ scaleChromatic: "Kedua belas nada"
 scaleChromaticNote: "Tuts putih dan hitam, semua nada."
 visualsTitle: "Kembang api"
 visualsNote: "Ledakan warna untuk setiap nada. Tidak perlu jika bayi tidak bisa melihat layar."
+magicTitle: "Melodi ajaib"
+magicNote: "Apa pun yang ditekan bayi memainkan nada berikutnya dari lagu anak-anak, jadi menekan asal-asalan pun jadi lagu."
 noteNamesTitle: Nama nada di tuts
 noteNamesNote: Menampilkan C D E F G A B di setiap tuts, untuk belajar nada bersama.
 lockMouseTitle: "Kunci juga mouse dan trackpad"

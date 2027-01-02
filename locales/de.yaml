@@ -33,6 +33,8 @@ scaleChromatic: "Alle zwölf"
 scaleChromaticNote: "Weiße und schwarze Tasten, jeder Ton."
 visualsTitle: "Feuerwerk"
 visualsNote: "Ein bunter Funkenregen zu jedem Ton. Nicht nötig, wenn das Baby den Bildschirm nicht sieht."
+magicTitle: "Zaubermelodie"
+magicNote: "Was das Baby auch drückt, es spielt den nächsten Ton eines Kinderlieds – selbst wildes Hauen wird zur Melodie."
 noteNamesTitle: Notennamen auf den Tasten
 noteNamesNote: Zeigt C D E F G A B auf jeder Taste, um die Noten gemeinsam zu lernen.
 lockMouseTitle: "Auch Maus und Trackpad sperren"

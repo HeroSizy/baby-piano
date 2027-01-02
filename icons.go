@@ -39,6 +39,12 @@ var (
 	iconNote = mustSVG(`<circle cx="7" cy="17.5" r="2.8" fill="currentColor" fill-opacity=".22"/><circle cx="17" cy="15.5" r="2.8" fill="currentColor" fill-opacity=".22"/>` +
 		`<path d="M9.8 17.5V6.5l10-2v11"/><path d="M9.8 10l10-2" stroke-width="1.6"/>`)
 
+	// iconWand is a magic wand, its star glowing, a note floating off it:
+	// the magic melody.
+	iconWand = mustSVG(`<path d="M3.5 20.5 11.2 12.8"/>` +
+		`<path d="M14.2 3.3L15.5 6.4L18.9 6.7L16.3 8.9L17.1 12.2L14.2 10.4L11.3 12.2L12.1 8.9L9.5 6.7L12.9 6.4z" fill="currentColor" fill-opacity=".22"/>` +
+		`<circle cx="18" cy="18.6" r="1.9" fill="currentColor" fill-opacity=".22"/><path d="M19.9 18.6v-5.2l1.8.9" stroke-width="1.6"/>`)
+
 	// faceAsleep and faceAwake are the switch's knob: eyes closed and a
 	// small mouth while off, bright eyes and a smile when on.
 	faceAsleep = mustSVG(`<path d="M5.5 10.5q2 2 4 0M14.5 10.5q2 2 4 0"/><path d="M10.6 16.2h2.8"/>`)

@@ -33,6 +33,8 @@ scaleChromatic: "ครบสิบสอง"
 scaleChromaticNote: "คีย์ขาวและดำ ทุกโน้ต"
 visualsTitle: "พลุ"
 visualsNote: "พลุสีสันสดใสทุกโน้ต ไม่จำเป็นถ้าลูกน้อยมองไม่เห็นหน้าจอ"
+magicTitle: "ทำนองวิเศษ"
+magicNote: "ไม่ว่าลูกจะกดตรงไหน ก็จะเล่นโน้ตถัดไปของเพลงเด็ก แม้ตีมั่ว ๆ ก็กลายเป็นเพลง"
 noteNamesTitle: ชื่อโน้ตบนคีย์
 noteNamesNote: แสดง C D E F G A B บนทุกคีย์ ไว้ฝึกจำโน้ตด้วยกัน
 lockMouseTitle: "ล็อกเมาส์และแทร็คแพดด้วย"

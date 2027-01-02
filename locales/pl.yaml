@@ -33,6 +33,8 @@ scaleChromatic: "Wszystkie dwanaście"
 scaleChromaticNote: "Białe i czarne klawisze, każda nuta."
 visualsTitle: "Fajerwerki"
 visualsNote: "Kolorowy wybuch przy każdej nucie. Niepotrzebne, jeśli maluch nie widzi ekranu."
+magicTitle: "Magiczna melodia"
+magicNote: "Cokolwiek dziecko naciśnie, zagra kolejną nutę piosenki dla dzieci, więc nawet walenie w klawisze daje melodię."
 noteNamesTitle: Nazwy nut na klawiszach
 noteNamesNote: Pokazuje C D E F G A B na każdym klawiszu, by razem uczyć się nut.
 lockMouseTitle: "Zablokuj też mysz i gładzik"

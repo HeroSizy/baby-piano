@@ -33,6 +33,8 @@ scaleChromatic: "Les douze"
 scaleChromaticNote: "Touches blanches et noires, toutes les notes."
 visualsTitle: "Feux d’artifice"
 visualsNote: "Une gerbe de couleurs pour chaque note. Inutile si bébé ne voit pas l’écran."
+magicTitle: "Mélodie magique"
+magicNote: "Quoi que bébé appuie, la note suivante d'une comptine joue : même en tapant au hasard, il joue un air."
 noteNamesTitle: Noms des notes sur les touches
 noteNamesNote: Affiche C D E F G A B sur chaque touche, pour apprendre les notes ensemble.
 lockMouseTitle: "Verrouiller aussi la souris et le trackpad"

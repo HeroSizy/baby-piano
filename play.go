@@ -104,7 +104,7 @@ func (a *app) playScreen(cx *core.Scope) core.Node {
 				return // the keys play touches; a locked mouse plays nothing
 			}
 			i := 10 + rand.IntN(16) // C3 … C6
-			if a.play(i) {
+			if a.hit(i) {
 				fx.burstAt(i, e.PagePosition)
 			}
 		},

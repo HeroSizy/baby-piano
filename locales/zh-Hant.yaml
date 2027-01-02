@@ -33,6 +33,8 @@ scaleChromatic: "全部的音"
 scaleChromaticNote: "黑鍵白鍵都有，12 個音全用上。"
 visualsTitle: "彩色煙火"
 visualsNote: "每個音放一朵煙火。寶寶看不到螢幕的話不用開。"
+magicTitle: "魔法旋律"
+magicNote: "寶寶按哪裡都會彈出兒歌的下一個音，亂拍也像在彈曲子。"
 noteNamesTitle: 琴鍵上顯示音名
 noteNamesNote: 在每個琴鍵上標出 C D E F G A B，陪寶寶一起認音。
 lockMouseTitle: "同時鎖住滑鼠和觸控板"

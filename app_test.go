@@ -1,6 +1,8 @@
 package main
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,19 +48,20 @@ func (f *fakeKiosk) SystemVolume() (float32, bool) { return f.volume, true }
 // platform would decode the embedded samples.
 func start(t *testing.T, k *fakeKiosk, opts ...nsgotest.Option) *nsgotest.App {
 	durations := map[string]time.Duration{}
-	for _, data := range sound.Samples() {
+	for _, data := range append(sound.Samples(), sound.ToySamples()...) {
 		durations[string(data)] = time.Second
 	}
 	opts = append([]nsgotest.Option{nsgotest.Environment(core.Environment{Audio: true})}, opts...)
 	opts = append(opts, func(a *nsgotest.App) { a.AudioDurations = durations })
 	app := nsgotest.Start(t, newRoot(k), opts...)
-	if len(app.Sounds) != len(piano.Notes) {
-		t.Fatalf("%d notes loaded, want %d", len(app.Sounds), len(piano.Notes))
+	if len(app.Sounds) != len(piano.Notes)+len(sound.Toys) {
+		t.Fatalf("%d sounds loaded, want %d notes and %d toys", len(app.Sounds), len(piano.Notes), len(sound.Toys))
 	}
 	return app
 }
 
-// plays counts each note's playbacks, by index in piano.Notes.
+// plays counts each sound's playbacks, by index in piano.Notes, then the
+// toys, by sound.Toy.
 func plays(app *nsgotest.App) []int {
 	n := make([]int, len(app.Sounds))
 	for i, s := range app.Sounds {
@@ -108,15 +111,16 @@ func TestComputerLocksAndKeysPlay(t *testing.T) {
 		t.Errorf("a key played %v", n)
 	}
 
-	// A slap of the whole hand plays a few notes, not twenty.
+	// A slap of the whole hand plays one chord, not twenty notes: its
+	// first key, and the chord's three notes over it.
 	app.Advance(time.Second)
 	before := total(plays(app))
 	for _, name := range []string{"q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "z", "x", "c", "v", "b", "n", "m", ",", ".", "/"} {
 		k.onKey(kiosk.Key{Name: name})
 	}
-	app.Settle()
-	if got := total(plays(app)) - before; got != piano.Burst {
-		t.Errorf("a slap played %d notes, want %d", got, piano.Burst)
+	app.Advance(time.Second)
+	if got := total(plays(app)) - before; got != 4 {
+		t.Errorf("a slap played %d notes, want 4", got)
 	}
 
 	for _, r := range "quitpiano" {
@@ -187,6 +191,7 @@ func TestTouchKeysPlayEveryFinger(t *testing.T) {
 	f2 := app.Touch("id:keys", core.Point{X: w * 4.5, Y: h * 4.5})
 	f1.Lift()
 	f2.Lift()
+	app.Advance(time.Second) // the second finger waits a moment for a whole hand
 	n := plays(app)
 	if n[16] != 1 || n[9] != 1 || total(n) != 2 {
 		t.Errorf("two fingers played %v", n)
@@ -362,5 +367,101 @@ func TestVolumeSlidesBetweenTheEnds(t *testing.T) {
 	v := 0.45 * tryVolume() / before
 	if v <= 0.46 || v >= 0.85 {
 		t.Errorf("after a short drag the volume is %.2f, want a little above 0.45", v)
+	}
+}
+
+// pitchesSince is the pitches each sound played since before, as
+// plays(app) counted them, lowest sample first: each note's sample pitch
+// moved by its rate.
+func pitchesSince(app *nsgotest.App, before []int) []int {
+	var pitches []int
+	for i, s := range app.Sounds[:len(piano.Notes)] {
+		for _, v := range s.Plays[before[i]:] {
+			semitones := math.Round(12 * math.Log2(float64(v.Rate)))
+			pitches = append(pitches, piano.Pentatonic.Pitch(i)+int(semitones))
+		}
+	}
+	return pitches
+}
+
+// playing starts the piano on a Mac with the setup's switches named on.
+func playing(t *testing.T, on ...string) (*nsgotest.App, *fakeKiosk) {
+	k := &fakeKiosk{supported: true}
+	app := start(t, k, onMac)
+	app.GrantPermission(core.PermissionAccessibility)
+	app.Advance(time.Second)
+	for _, id := range on {
+		app.Press("id:" + id)
+	}
+	app.Press("id:start")
+	return app, k
+}
+
+func TestAPalmPlaysOneSoftChord(t *testing.T) {
+	app, k := playing(t)
+	before := plays(app)
+	// The a key plays E3; a hand landing with it adds E minor over it.
+	for _, name := range []string{"a", "s", "d", "f", "g"} {
+		k.onKey(kiosk.Key{Name: name})
+		app.Advance(5 * time.Millisecond)
+	}
+	// Still resting and rolling on the keys, the hand plays nothing more.
+	for _, name := range []string{"h", "j"} {
+		app.Advance(100 * time.Millisecond)
+		k.onKey(kiosk.Key{Name: name})
+	}
+	app.Advance(time.Second)
+	root := piano.Pentatonic.Pitch(piano.NoteForKey("a"))
+	got := pitchesSince(app, before)
+	slices.Sort(got)
+	want := append([]int{root}, piano.Chord(root)...)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("a palm played %v, want %v", got, want)
+	}
+	// Two keys together are two notes.
+	before = plays(app)
+	k.onKey(kiosk.Key{Name: "z"})
+	k.onKey(kiosk.Key{Name: "m"})
+	app.Advance(time.Second)
+	if n := total(plays(app)) - total(before); n != 2 {
+		t.Errorf("two keys together played %d notes, want 2", n)
+	}
+}
+
+func TestMagicMelodyPlaysASong(t *testing.T) {
+	app, k := playing(t, "magic")
+	var heard []int
+	for i := range 14 {
+		before := plays(app)
+		k.onKey(kiosk.Key{Name: string(rune('a' + i*7%26))})
+		app.Advance(300 * time.Millisecond)
+		heard = append(heard, pitchesSince(app, before)...)
+	}
+	if want := piano.Songs[0][:14]; !slices.Equal(heard, want) {
+		t.Errorf("mashing played %v, want Twinkle, Twinkle %v", heard, want)
+	}
+	// After a long pause the song starts over.
+	app.Advance(piano.MelodyPause + time.Second)
+	before := plays(app)
+	k.onKey(kiosk.Key{Name: "q"})
+	app.Advance(time.Second)
+	if got := pitchesSince(app, before); !slices.Equal(got, piano.Songs[0][:1]) {
+		t.Errorf("after a pause the song went on with %v", got)
+	}
+}
+
+func TestBigKeysPlayTheirToys(t *testing.T) {
+	app, k := playing(t)
+	toy := func(tt sound.Toy) int { return len(piano.Notes) + int(tt) }
+	k.onKey(kiosk.Key{Name: "space"})
+	app.Advance(time.Second)
+	k.onKey(kiosk.Key{Name: "enter"})
+	app.Advance(time.Second)
+	k.onKey(kiosk.Key{Name: "kpenter"})
+	app.Advance(time.Second)
+	n := plays(app)
+	if n[toy(sound.Drum)] != 1 || n[toy(sound.Bell)] != 2 || total(n) != 3 {
+		t.Errorf("space, return and enter played %v", n)
 	}
 }

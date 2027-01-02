@@ -33,6 +33,8 @@ scaleChromatic: "Kaikki kaksitoista"
 scaleChromaticNote: "Valkoiset ja mustat koskettimet, jokainen sävel."
 visualsTitle: "Ilotulitus"
 visualsNote: "Värikäs räjähdys jokaisesta sävelestä. Ei tarpeen, jos vauva ei näe näyttöä."
+magicTitle: "Taikamelodia"
+magicNote: "Mitä tahansa vauva painaa, soi lastenlaulun seuraava sävel, joten villi hakkaaminenkin soittaa melodiaa."
 noteNamesTitle: Nuottien nimet koskettimissa
 noteNamesNote: Näyttää C D E F G A B jokaisessa koskettimessa, niin opitte sävelet yhdessä.
 lockMouseTitle: "Lukitse myös hiiri ja ohjauslevy"

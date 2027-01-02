@@ -808,6 +808,8 @@ const (
 	textScaleChromaticNote
 	textVisualsTitle
 	textVisualsNote
+	textMagicTitle
+	textMagicNote
 	textNoteNamesTitle
 	textNoteNamesNote
 	textLockMouseTitle
@@ -856,6 +858,8 @@ var keyOfText = [numTexts]string{
 	"scaleChromaticNote",
 	"visualsTitle",
 	"visualsNote",
+	"magicTitle",
+	"magicNote",
 	"noteNamesTitle",
 	"noteNamesNote",
 	"lockMouseTitle",
@@ -902,6 +906,8 @@ All twelve
 White and black keys, every note.
 Fireworks
 A colorful burst for each note. Not needed if the baby cannot see the screen.
+Magic melody
+Whatever the baby presses plays the next note of a nursery song, so even mashing plays a tune.
 Note names on the keys
 Shows C D E F G A B on each key, for learning the notes together.
 Lock the mouse and trackpad too
@@ -948,6 +954,8 @@ Mash Piano
 المفاتيح البيضاء والسوداء، كل النغمات.
 ألعاب نارية
 انفجار ملوّن مع كل نغمة. لا حاجة إليه إن كان الطفل لا يرى الشاشة.
+لحن سحري
+أيًّا كان ما يضغطه الطفل، تُعزف النغمة التالية من أغنية أطفال، فحتى الضرب العشوائي يصبح لحنًا.
 أسماء النوتات على المفاتيح
 تظهر C D E F G A B على كل مفتاح، لتتعلّما النوتات معًا.
 اقفل الماوس ولوحة التعقب أيضًا
@@ -994,6 +1002,8 @@ Alle tolv
 Hvide og sorte tangenter, hver eneste tone.
 Fyrværkeri
 Et farverigt brag for hver tone. Ikke nødvendigt, hvis babyen ikke kan se skærmen.
+Magisk melodi
+Uanset hvad babyen trykker på, spiller den næste tone i en børnesang, så selv vilde slag bliver til en melodi.
 Nodenavne på tangenterne
 Viser C D E F G A B på hver tangent, så I kan lære tonerne sammen.
 Lås også mus og pegefelt
@@ -1040,6 +1050,8 @@ Alle zwölf
 Weiße und schwarze Tasten, jeder Ton.
 Feuerwerk
 Ein bunter Funkenregen zu jedem Ton. Nicht nötig, wenn das Baby den Bildschirm nicht sieht.
+Zaubermelodie
+Was das Baby auch drückt, es spielt den nächsten Ton eines Kinderlieds – selbst wildes Hauen wird zur Melodie.
 Notennamen auf den Tasten
 Zeigt C D E F G A B auf jeder Taste, um die Noten gemeinsam zu lernen.
 Auch Maus und Trackpad sperren
@@ -1086,6 +1098,8 @@ Las doce
 Teclas blancas y negras, todas las notas.
 Fuegos artificiales
 Un estallido de color con cada nota. No hace falta si el bebé no ve la pantalla.
+Melodía mágica
+Pulse lo que pulse el bebé, suena la siguiente nota de una canción infantil, así que hasta aporreando toca una melodía.
 Nombres de notas en las teclas
 Muestra C D E F G A B en cada tecla, para aprender las notas juntos.
 Bloquear también el ratón y el trackpad
@@ -1132,6 +1146,8 @@ Kaikki kaksitoista
 Valkoiset ja mustat koskettimet, jokainen sävel.
 Ilotulitus
 Värikäs räjähdys jokaisesta sävelestä. Ei tarpeen, jos vauva ei näe näyttöä.
+Taikamelodia
+Mitä tahansa vauva painaa, soi lastenlaulun seuraava sävel, joten villi hakkaaminenkin soittaa melodiaa.
 Nuottien nimet koskettimissa
 Näyttää C D E F G A B jokaisessa koskettimessa, niin opitte sävelet yhdessä.
 Lukitse myös hiiri ja ohjauslevy
@@ -1178,6 +1194,8 @@ Les douze
 Touches blanches et noires, toutes les notes.
 Feux d’artifice
 Une gerbe de couleurs pour chaque note. Inutile si bébé ne voit pas l’écran.
+Mélodie magique
+Quoi que bébé appuie, la note suivante d'une comptine joue : même en tapant au hasard, il joue un air.
 Noms des notes sur les touches
 Affiche C D E F G A B sur chaque touche, pour apprendre les notes ensemble.
 Verrouiller aussi la souris et le trackpad
@@ -1224,6 +1242,8 @@ Mash Piano
 קלידים לבנים ושחורים, כל צליל.
 זיקוקים
 פרץ צבעוני לכל צליל. לא נחוץ אם התינוק לא רואה את המסך.
+מנגינת קסם
+מה שהתינוק לוחץ מנגן את הצליל הבא של שיר ילדים, כך שגם הקשה פרועה הופכת למנגינה.
 שמות התווים על הקלידים
 מציג C D E F G A B על כל קליד, כדי ללמוד את התווים יחד.
 לנעול גם את העכבר ומשטח המגע
@@ -1270,6 +1290,8 @@ Ctrl+Alt+Del को कोई ऐप नहीं रोक सकता; बच
 सफ़ेद और काली कुंजियाँ, हर सुर।
 आतिशबाज़ी
 हर सुर पर एक रंगीन फुहार। अगर बच्चा स्क्रीन नहीं देख सकता तो ज़रूरी नहीं।
+जादुई धुन
+बच्चा कुछ भी दबाए, एक बाल-गीत का अगला सुर बजता है, इसलिए बेतरतीब थपथपाना भी धुन बन जाता है।
 कुंजियों पर सुरों के नाम
 हर कुंजी पर C D E F G A B दिखाता है, ताकि आप साथ में सुर सीख सकें।
 माउस और ट्रैकपैड भी लॉक करें
@@ -1316,6 +1338,8 @@ Kedua belas nada
 Tuts putih dan hitam, semua nada.
 Kembang api
 Ledakan warna untuk setiap nada. Tidak perlu jika bayi tidak bisa melihat layar.
+Melodi ajaib
+Apa pun yang ditekan bayi memainkan nada berikutnya dari lagu anak-anak, jadi menekan asal-asalan pun jadi lagu.
 Nama nada di tuts
 Menampilkan C D E F G A B di setiap tuts, untuk belajar nada bersama.
 Kunci juga mouse dan trackpad
@@ -1362,6 +1386,8 @@ Tutte e dodici
 Tasti bianchi e neri, ogni nota.
 Fuochi d’artificio
 Un’esplosione di colori per ogni nota. Non serve se il bambino non vede lo schermo.
+Melodia magica
+Qualunque tasto prema il bebè, suona la nota successiva di una filastrocca: anche pestando a caso suona una melodia.
 Nomi delle note sui tasti
 Mostra C D E F G A B su ogni tasto, per imparare le note insieme.
 Blocca anche mouse e trackpad
@@ -1408,6 +1434,8 @@ Ctrl+Alt+Del はどのアプリも止められません。Win+L は遊んでい�
 白鍵も黒鍵も、すべての音。
 花火
 音ごとにカラフルな花火。赤ちゃんが画面を見られないなら不要です。
+魔法のメロディ
+どこを押しても童謡の次の音が鳴るので、でたらめに叩いても曲になります。
 鍵盤に音名を表示
 鍵盤に C D E F G A B を表示します。いっしょに音を覚えるときに。
 マウスとトラックパッドもロック
@@ -1454,6 +1482,8 @@ Ctrl+Alt+Del은 어떤 앱도 막을 수 없습니다. Win+L은 노는 동안 �
 흰 건반과 검은 건반, 모든 음.
 불꽃놀이
 음마다 알록달록한 불꽃. 아기가 화면을 볼 수 없다면 필요 없습니다.
+마법 멜로디
+아기가 어디를 눌러도 동요의 다음 음이 나와서, 마구 두드려도 노래가 됩니다.
 건반에 음 이름 표시
 건반마다 C D E F G A B를 보여 줘요. 함께 음을 익힐 때 켜세요.
 마우스와 트랙패드도 잠그기
@@ -1500,6 +1530,8 @@ Alle tolv
 Hvite og svarte tangenter, hver eneste tone.
 Fyrverkeri
 Et fargerikt smell for hver tone. Ikke nødvendig hvis babyen ikke ser skjermen.
+Magisk melodi
+Uansett hva babyen trykker på, spilles neste tone i en barnesang, så selv vill banking blir en melodi.
 Notenavn på tangentene
 Viser C D E F G A B på hver tangent, så dere kan lære tonene sammen.
 Lås også mus og styreflate
@@ -1546,6 +1578,8 @@ Alle twaalf
 Witte en zwarte toetsen, elke toon.
 Vuurwerk
 Een kleurige knal bij elke toon. Niet nodig als de baby het scherm niet ziet.
+Toverliedje
+Wat de baby ook indrukt, het speelt de volgende noot van een kinderliedje, dus zelfs wild rammen wordt een melodie.
 Nootnamen op de toetsen
 Toont C D E F G A B op elke toets, om samen de noten te leren.
 Ook muis en trackpad vergrendelen
@@ -1592,6 +1626,8 @@ Wszystkie dwanaście
 Białe i czarne klawisze, każda nuta.
 Fajerwerki
 Kolorowy wybuch przy każdej nucie. Niepotrzebne, jeśli maluch nie widzi ekranu.
+Magiczna melodia
+Cokolwiek dziecko naciśnie, zagra kolejną nutę piosenki dla dzieci, więc nawet walenie w klawisze daje melodię.
 Nazwy nut na klawiszach
 Pokazuje C D E F G A B na każdym klawiszu, by razem uczyć się nut.
 Zablokuj też mysz i gładzik
@@ -1638,6 +1674,8 @@ Todas as doze
 Teclas brancas e pretas, todas as notas.
 Fogos de artifício
 Uma explosão colorida a cada nota. Não precisa se o bebê não vê a tela.
+Melodia mágica
+O que o bebê apertar toca a próxima nota de uma cantiga infantil, então até batendo à toa sai uma música.
 Nomes das notas nas teclas
 Mostra C D E F G A B em cada tecla, para aprender as notas juntos.
 Bloquear também o mouse e o trackpad
@@ -1684,6 +1722,8 @@ Ctrl+Alt+Del не может заблокировать ни одно прило
 Белые и чёрные клавиши, все ноты.
 Фейерверк
 Цветной салют на каждую ноту. Не нужен, если малыш не видит экран.
+Волшебная мелодия
+Что бы ни нажал малыш, звучит следующая нота детской песенки, так что даже беспорядочные удары складываются в мелодию.
 Названия нот на клавишах
 Показывает C D E F G A B на каждой клавише, чтобы учить ноты вместе.
 Заблокировать также мышь и трекпад
@@ -1730,6 +1770,8 @@ Alla tolv
 Vita och svarta tangenter, varje ton.
 Fyrverkeri
 En färgglad explosion för varje ton. Behövs inte om bebisen inte ser skärmen.
+Magisk melodi
+Vad bebisen än trycker på spelas nästa ton i en barnvisa, så även vilt bankande blir en melodi.
 Notnamn på tangenterna
 Visar C D E F G A B på varje tangent, så att ni kan lära er tonerna tillsammans.
 Lås även mus och styrplatta
@@ -1776,6 +1818,8 @@ Mash Piano
 คีย์ขาวและดำ ทุกโน้ต
 พลุ
 พลุสีสันสดใสทุกโน้ต ไม่จำเป็นถ้าลูกน้อยมองไม่เห็นหน้าจอ
+ทำนองวิเศษ
+ไม่ว่าลูกจะกดตรงไหน ก็จะเล่นโน้ตถัดไปของเพลงเด็ก แม้ตีมั่ว ๆ ก็กลายเป็นเพลง
 ชื่อโน้ตบนคีย์
 แสดง C D E F G A B บนทุกคีย์ ไว้ฝึกจำโน้ตด้วยกัน
 ล็อกเมาส์และแทร็คแพดด้วย
@@ -1822,6 +1866,8 @@ On ikisi de
 Beyaz ve siyah tuşlar, her nota.
 Havai fişek
 Her notada renkli bir patlama. Bebek ekranı göremiyorsa gerekmez.
+Sihirli melodi
+Bebek neye basarsa bassın bir çocuk şarkısının sonraki notası çalar; rastgele vurmak bile bir melodi olur.
 Tuşlarda nota adları
 Her tuşta C D E F G A B gösterir, notaları birlikte öğrenmek için.
 Fareyi ve izleme dörtgenini de kilitle
@@ -1868,6 +1914,8 @@ Ctrl+Alt+Del не може заблокувати жоден застосуно�
 Білі й чорні клавіші, усі ноти.
 Феєрверк
 Кольоровий салют на кожну ноту. Не потрібен, якщо маля не бачить екрана.
+Чарівна мелодія
+Що б не натиснуло маля, звучить наступна нота дитячої пісеньки, тож навіть безладні удари складаються в мелодію.
 Назви нот на клавішах
 Показує C D E F G A B на кожній клавіші, щоб вивчати ноти разом.
 Заблокувати також мишу й трекпад
@@ -1914,6 +1962,8 @@ Các phím trắng, đô rê mi fa son la si.
 Phím trắng và phím đen, mọi nốt.
 Pháo hoa
 Một chùm pháo hoa rực rỡ cho mỗi nốt. Không cần nếu bé không nhìn thấy màn hình.
+Giai điệu thần kỳ
+Bé bấm vào đâu cũng phát nốt tiếp theo của một bài hát thiếu nhi, nên gõ lung tung cũng thành giai điệu.
 Tên nốt trên phím
 Hiện C D E F G A B trên mỗi phím, để cùng nhau học nốt nhạc.
 Khóa cả chuột và bàn di chuột
@@ -1960,6 +2010,8 @@ do re mi sol la，怎么按都好听。
 黑键白键都有，12 个音全用上。
 彩色烟花
 每个音放一朵烟花。宝宝看不到屏幕的话不用开。
+魔法旋律
+宝宝按哪里都会弹出儿歌的下一个音，乱拍也像在弹曲子。
 琴键上显示音名
 在每个琴键上标出 C D E F G A B，陪宝宝一起认音。
 同时锁住鼠标和触控板
@@ -2006,6 +2058,8 @@ do re mi sol la，怎麼按都好聽。
 黑鍵白鍵都有，12 個音全用上。
 彩色煙火
 每個音放一朵煙火。寶寶看不到螢幕的話不用開。
+魔法旋律
+寶寶按哪裡都會彈出兒歌的下一個音，亂拍也像在彈曲子。
 琴鍵上顯示音名
 在每個琴鍵上標出 C D E F G A B，陪寶寶一起認音。
 同時鎖住滑鼠和觸控板
@@ -2689,6 +2743,20 @@ func VisualsNote(cx *core.Scope) string { return textFor(cx, textVisualsNote) }
 
 // VisualsNote is the package's VisualsNote in the language of msgs.
 func (msgs Messages) VisualsNote() string { return msgs.text(textVisualsNote) }
+
+// MagicTitle says "Magic melody"
+// in the language the app shows under cx.
+func MagicTitle(cx *core.Scope) string { return textFor(cx, textMagicTitle) }
+
+// MagicTitle is the package's MagicTitle in the language of msgs.
+func (msgs Messages) MagicTitle() string { return msgs.text(textMagicTitle) }
+
+// MagicNote says "Whatever the baby presses plays the next note of a nursery song, so even mashing plays a tune."
+// in the language the app shows under cx.
+func MagicNote(cx *core.Scope) string { return textFor(cx, textMagicNote) }
+
+// MagicNote is the package's MagicNote in the language of msgs.
+func (msgs Messages) MagicNote() string { return msgs.text(textMagicNote) }
 
 // NoteNamesTitle says "Note names on the keys"
 // in the language the app shows under cx.
